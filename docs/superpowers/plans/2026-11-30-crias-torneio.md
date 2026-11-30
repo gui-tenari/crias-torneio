@@ -17,7 +17,7 @@
 - O nível dos jogadores nunca entra no banco nem no repositório.
 - Nomes dos inscritos ficam fora do git (`supabase/seed.local.sql` no `.gitignore`).
 - Sem Supabase Auth, Storage ou Realtime. Sem e-mail.
-- PIN é texto de exatamente 4 dígitos (`^[0-9]{4}$`); zeros à esquerda valem. PIN de organizador: texto de 4 a 12 caracteres.
+- PIN é texto de exatamente 4 dígitos (`^[0-9]{4}$`); zeros à esquerda valem. PIN de organizador: texto de 8 a 32 caracteres, sem bloqueio por tentativas (um bloqueio global deixaria qualquer visitante travar o lançamento de placar; o tamanho mínimo é o que protege contra força bruta). O bloqueio de 5 erros vale só para PIN de jogador.
 - Hash: `encode(sha256(convert_to(<id ou 'admin'> || ':' || pin, 'utf8')), 'hex')`. Sem `pgcrypto` (o PGlite dos testes não precisa de extensão).
 - Contrato de erro: toda função RPC, exceto `get_state` e `get_crests`, devolve `json` no envelope `{"ok": true, "data": <valor ou null>}` ou `{"ok": false, "error": "<code>"}`, com os códigos listados na Task 2. Nenhum erro de regra usa `raise exception`, porque o raise desfaz a transação e apagaria a contagem de PINs errados. A coluna "Devolve" da Task 2 descreve o conteúdo de `data`. O cliente lança `ApiError(code)` quando `ok` é falso e traduz em `src/messages.ts`.
 - Cores e fontes: copiar `/Users/guilhermetenari/Documents/tenari/crias-do-box/src/styles/tokens.css`; fontes Anton (títulos, placar) e Poppins (texto) via Google Fonts. Logo: copiar `/Users/guilhermetenari/Desktop/volleyball-championship/src/assets/logo-crias.png` para `src/assets/`.
@@ -141,7 +141,9 @@ export type MyVote = { match_id: string; female_player_id: string | null; male_p
 
 **Regras que o SQL fixa:**
 - Tabelas `teams`, `players`, `matches`, `votes`, `settings` como no spec, sem coluna de quadra. `teams.crest_v int` sobe a cada troca de brasão. `votes` tem `unique (match_id, voter_id)`. RLS ligada em todas, nenhuma policy.
-- Bloqueio: 5 erros seguidos de PIN bloqueiam aquele jogador por 10 minutos; acerto zera a contagem. Mesmo contador para o PIN de organizador, guardado em `settings`.
+- Bloqueio: 5 erros seguidos de PIN bloqueiam aquele jogador por 10 minutos; acerto zera a contagem. O PIN de organizador não tem bloqueio; as funções `admin_*` nunca devolvem `locked`.
+- `admin_move_match` troca vizinhos quando os dois são da 1ª fase ou os dois são da 2ª fase (ouro e prata podem trocar entre si); 1ª fase com 2ª fase dá `cannot_move`.
+- O arquivo pode ser executado mais de uma vez no mesmo banco sem erro e sem apagar dados.
 - `cast_vote`: jogo precisa estar `encerrado`; escolhido precisa ser do gênero certo e de um dos dois times do jogo; não pode ser o próprio votante. `null` num gênero só é aceito se não houver ninguém elegível daquele gênero (descontado o próprio votante); senão `choice_required`.
 - `admin_set_match` com `encerrado` exige placares diferentes. Ao encerrar uma semi, se as duas semis daquela fase estiverem encerradas, preenche `final` (vencedores) e `terceiro` (perdedores). Reabrir ou corrigir uma semi refaz esse preenchimento se final e 3º ainda estiverem `agendado`.
 - `admin_generate_bracket` cria 8 jogos com `seq` 29..36 nesta ordem: prata semi1, prata semi2, ouro semi1, ouro semi2, prata terceiro, ouro terceiro, prata final, ouro final. Semi1 = posição 1 x 4 do array, semi2 = 2 x 3.
