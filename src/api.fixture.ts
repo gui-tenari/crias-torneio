@@ -86,7 +86,7 @@ export function buildFixtureWorld(): World {
 
   const world: World = {
     teams, players, matches, votes: [], crests: { t1: SAMPLE_CREST }, pins,
-    attempts: {}, mvpRevealed: false, adminPin: "9999", seq: 1,
+    attempts: {}, mvpRevealed: false, adminPin: "organiza9999", seq: 1,
   };
 
   for (const m of matches.slice(0, 6)) {
@@ -293,6 +293,7 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
     async adminResetGroup(pin) {
       admin(pin);
       const group = w.matches.filter((m) => m.phase === "grupo");
+      if (w.matches.some((m) => m.phase !== "grupo")) throw new ApiError("bracket_exists");
       if (group.some((m) => m.status !== "agendado")) throw new ApiError("group_started");
       w.matches = w.matches.filter((m) => m.phase !== "grupo");
     },
@@ -314,7 +315,9 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
       admin(pin);
       const m = match(matchId);
       const neighbor = m && w.matches.find((x) => x.seq === m.seq + dir);
-      if (!m || !neighbor || m.status !== "agendado" || neighbor.status !== "agendado" || m.phase !== neighbor.phase) {
+      // Ouro e prata trocam entre si (a ordem da 2ª fase é uma fila só); 1ª fase e 2ª fase não se misturam.
+      const kind = (x: Match) => (x.phase === "grupo" ? "grupo" : "mata-mata");
+      if (!m || !neighbor || m.status !== "agendado" || neighbor.status !== "agendado" || kind(m) !== kind(neighbor)) {
         throw new ApiError("cannot_move");
       }
       [m.seq, neighbor.seq] = [neighbor.seq, m.seq];

@@ -307,7 +307,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 .me { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .me__name { font-family: var(--font-display); font-weight: 400; font-size: 28px; text-transform: uppercase; letter-spacing: 0.02em; line-height: 1.1; }
 .me__team { color: var(--text-muted); font-weight: 500; }
-.list { list-style: none; }
+.list { list-style: none; padding: 0; margin: 0; }
 .row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -318,3 +318,50 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 .row__line { font-weight: 600; overflow-wrap: anywhere; }
 .row__time { font-size: 13px; color: var(--text-muted); }
 .row--col .match__mvp { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Organizar */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.page-head .section-title { flex: 1; margin-bottom: 0; }
+.subtabs {
+  position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0;
+  display: grid; grid-template-columns: 1fr 1fr 1.45fr 1.15fr 0.85fr; gap: 2px;
+  border-bottom: 1px solid var(--border);
+}
+.subtab {
+  min-height: 44px; padding: 0 2px; border-radius: 12px; border: 2px solid transparent; background: transparent;
+  color: var(--text-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.subtab[aria-selected="true"] { background: var(--surface-2); color: var(--accent-ink); border-color: var(--accent-ink); font-weight: 700; }
+#admin-panel { margin-top: 16px; scroll-margin-top: 72px; }
+.admin-match { outline: none; scroll-margin-top: 72px; }
+.admin-hint { font-size: 13px; color: var(--text-muted); }
+.admin-sub { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 14px 0 6px; }
+.admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin-actions__main { flex: 1 1 120px; }
+.btn--icon { width: 48px; padding: 0; font-size: 22px; }
+.match__footer > * + * { margin-top: 10px; }
+
+.score-edit { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 8px; }
+.score-edit__col { display: grid; gap: 4px; min-width: 0; }
+.score-edit__team { font-size: 12px; font-weight: 700; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-edit__input {
+  width: 100%; min-height: 60px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface);
+  color: var(--text); font-family: var(--font-display); font-size: 32px; text-align: center;
+}
+.score-edit .match__x { padding-bottom: 14px; }
+
+.team__rename { flex: 1; min-width: 0; }
+.team .admin-actions { margin-bottom: 4px; }
+.roster__name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.roster__action, .row__action { min-height: 44px; flex: none; }
+.inline-form { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.inline-form .field { flex: 1; min-width: 0; }
+.crest-upload { display: grid; gap: 6px; }
+.crest-upload label { position: relative; }
+.crest-upload label:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.crest-upload label[aria-disabled="true"] { opacity: 0.5; }
+.row .row__main { flex: 1; }
+.confirm { font-weight: 600; }
+.preview { display: grid; gap: 12px; margin-top: 12px; }
+.preview__group { display: grid; gap: 4px; justify-items: start; }
+.preview__group p { font-weight: 600; }

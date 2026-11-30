@@ -3,9 +3,9 @@ import { Header } from "./components/Header";
 import { LoginSheet } from "./components/LoginSheet";
 import { TabBar } from "./components/TabBar";
 import { VoteSheet } from "./components/VoteSheet";
-import { EmBreve } from "./pages/EmBreve";
 import { Jogos } from "./pages/Jogos";
 import { MeusVotos } from "./pages/MeusVotos";
+import { Organizar } from "./pages/Organizar";
 import { Tabela } from "./pages/Tabela";
 import { Times } from "./pages/Times";
 import { useSession } from "./session";
@@ -33,16 +33,16 @@ export default function App() {
     );
 
   let page;
-  if (route === "organizar") page = <EmBreve title="Organizar" />;
-  else if (!state) {
+  if (!state) {
     page = offline ? (
       <p className="notice" role="status">Sem conexão. Tentando de novo…</p>
     ) : (
       <p className="empty page">Carregando…</p>
     );
-  } else if (route === "votos") page = <MeusVotos state={state} crests={crests} session={session} myVotes={myVotes} refresh={refresh} />;
+  } else if (route === "organizar") page = <Organizar state={state} crests={crests} refresh={refresh} />;
+  else if (route === "votos") page = <MeusVotos state={state} crests={crests} session={session} myVotes={myVotes} refresh={refresh} />;
   else if (route === "tabela") page = <Tabela state={state} crests={crests} offline={offline} />;
-  else if (route === "times") page = <Times state={state} crests={crests} offline={offline} />;
+  else if (route === "times") page = <Times state={state} crests={crests} offline={offline} session={session} refresh={refresh} />;
   else page = <Jogos state={state} crests={crests} offline={offline} renderFooter={footer} />;
 
   const voteMatch = state && flow ? state.matches.find((m) => m.id === flow.matchId) : undefined;

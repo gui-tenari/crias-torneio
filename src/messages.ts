@@ -13,6 +13,7 @@ const MESSAGES: Record<string, string> = {
   choice_required: "Escolha uma jogadora e um jogador.",
   not_your_team: "Você só pode trocar o brasão do seu time.",
   crest_too_large: "A imagem do brasão é grande demais.",
+  invalid_input: "Dados inválidos. Confira e tente de novo.",
   wrong_admin_pin: "PIN de organizador incorreto.",
   too_many_teams: "O torneio já tem 8 times.",
   name_required: "Digite um nome.",
@@ -29,6 +30,11 @@ const MESSAGES: Record<string, string> = {
   bracket_started: "Já há jogo encerrado na 2ª fase.",
 };
 
-export function messageFor(code: string): string {
-  return MESSAGES[code] ?? "Algo deu errado. Tente de novo.";
+// Mesmo código com sentido diferente conforme a operação (admin_reset_group também devolve bracket_exists).
+const SCOPED: Record<string, Record<string, string>> = {
+  reset_group: { bracket_exists: "Apague as chaves antes de apagar os jogos da 1ª fase." },
+};
+
+export function messageFor(code: string, scope?: string): string {
+  return (scope && SCOPED[scope]?.[code]) ?? MESSAGES[code] ?? "Algo deu errado. Tente de novo.";
 }
