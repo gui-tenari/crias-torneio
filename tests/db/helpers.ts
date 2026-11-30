@@ -2,7 +2,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export const ADMIN = "9999";
+export const ADMIN = "organiza9999";
+
+export const schemaSql = () => readFileSync(resolve(process.cwd(), "supabase/schema.sql"), "utf8");
 
 export type Envelope<T = unknown> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -13,8 +15,11 @@ export async function freshDb(): Promise<PGlite> {
       if not exists (select from pg_roles where rolname = 'anon') then create role anon nologin; end if;
       if not exists (select from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
     end $$;
+    -- imitate Supabase, which grants new tables and functions to anon/authenticated by default
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant all on functions to anon, authenticated;
   `);
-  await db.exec(readFileSync(resolve(process.cwd(), "supabase/schema.sql"), "utf8"));
+  await db.exec(schemaSql());
   await db.exec(
     `update settings set admin_hash = encode(sha256(convert_to('admin:' || '${ADMIN}', 'utf8')), 'hex');`,
   );

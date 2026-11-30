@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { admin, allPairs, freshDb, matchesBySeq, register, rpc, seedTeams, type Envelope } from "./helpers";
 
@@ -9,6 +9,9 @@ let m: { id: string; team_a: string | null; team_b: string | null };
 // match seq 1 is teams[0] x teams[1]; voter is a member of teams[2] (not playing) unless stated
 let voter: string;
 
+afterEach(async () => {
+  await db.close();
+});
 beforeEach(async () => {
   db = await freshDb();
   ({ teams, players } = await seedTeams(db));

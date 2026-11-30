@@ -1,10 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { admin, allPairs, freshDb, matchesBySeq, register, rpc, seedTeams, type Envelope } from "./helpers";
 
 let db: PGlite;
 let teams: string[];
 let players: string[][];
+afterEach(async () => {
+  await db.close();
+});
 beforeEach(async () => {
   db = await freshDb();
   ({ teams, players } = await seedTeams(db));
@@ -40,15 +43,12 @@ describe("PIN de organizador", () => {
       ["admin_reveal_mvp", { p_revealed: true }],
     ];
     for (const [name, args] of calls) {
-      await db.exec("update settings set admin_failed = 0, admin_locked_until = null");
       expect(await admin(db, name, args, "0000"), name).toEqual({ ok: false, error: "wrong_admin_pin" });
     }
   });
 
-  it("5 erros bloqueiam e o contador persiste", async () => {
-    for (let i = 0; i < 5; i++) expect(await admin(db, "admin_check", {}, "1")).toEqual({ ok: false, error: "wrong_admin_pin" });
-    expect(await admin(db, "admin_check")).toEqual({ ok: false, error: "locked" });
-    await db.exec("update settings set admin_locked_until = now() - interval '1 minute'");
+  it("PIN de organizador não tem bloqueio: 6 erros e depois o certo dá ok", async () => {
+    for (let i = 0; i < 6; i++) expect(await admin(db, "admin_check", {}, "errado123")).toEqual({ ok: false, error: "wrong_admin_pin" });
     expect(await admin(db, "admin_check")).toEqual({ ok: true, data: null });
   });
 });
@@ -228,6 +228,20 @@ describe("2ª fase", () => {
     expect([after.team_a, after.team_b]).toEqual([fin.team_a, fin.team_b]);
   });
 
+  it("move_match troca ouro e prata entre si, mas não grupo com 2ª fase", async () => {
+    await closeGroup();
+    await genBracket();
+    const ms = await matchesBySeq(db);
+    const [s30, s31] = [ms[29], ms[30]];
+    expect([s30.seq, s30.phase, s31.seq, s31.phase]).toEqual([30, "prata", 31, "ouro"]);
+    expect(await admin(db, "admin_move_match", { p_match: s30.id, p_dir: 1 })).toEqual({ ok: true, data: null });
+    const after = await matchesBySeq(db);
+    expect([after[29].id, after[30].id]).toEqual([s31.id, s30.id]);
+    // seq 28 (grupo, encerrado) vs seq 29: agendado check aside, phases differ
+    await db.exec(`update matches set status = 'agendado' where seq = 28`);
+    expect(await admin(db, "admin_move_match", { p_match: ms[27].id, p_dir: 1 })).toEqual({ ok: false, error: "cannot_move" });
+  });
+
   it("reset_bracket funciona sem encerrado e dá bracket_started depois", async () => {
     await closeGroup();
     await genBracket();
@@ -238,5 +252,61 @@ describe("2ª fase", () => {
     expect(ms[28].seq).toBe(29);
     await setMatch(ms[28].id, "encerrado", 25, 20);
     expect(await admin(db, "admin_reset_bracket")).toEqual({ ok: false, error: "bracket_started" });
+  });
+});
+
+describe("invalid_input e robustez", () => {
+  const bad = { ok: false, error: "invalid_input" };
+
+  it("gênero fora de F/M", async () => {
+    expect(await admin(db, "admin_add_player", { p_name: "X", p_gender: "X" })).toEqual(bad);
+    expect(await admin(db, "admin_add_player", { p_name: "X", p_gender: null })).toEqual(bad);
+  });
+
+  it("status inválido ou nulo", async () => {
+    await genGroup();
+    const m = (await matchesBySeq(db))[0];
+    expect(await setMatch(m.id, "terminado", 1, 0)).toEqual(bad);
+    expect(await admin(db, "admin_set_match", { p_match: m.id, p_status: null, p_score_a: 1, p_score_b: 0 })).toEqual(bad);
+  });
+
+  it("p_pairs malformado, com time desconhecido, repetido ou com tamanho errado", async () => {
+    const pairs = allPairs(teams);
+    const gen = (v: unknown) => admin(db, "admin_generate_group", { p_pairs: JSON.stringify(v) });
+    expect(await gen({ a: 1 })).toEqual(bad);
+    expect(await gen([["x", "y"]])).toEqual(bad);
+    expect(await gen(pairs.slice(0, 27))).toEqual(bad);
+    expect(await gen([...pairs.slice(0, 27), pairs[0]])).toEqual(bad);
+    expect(await gen([...pairs.slice(0, 27), [teams[0], "00000000-0000-0000-0000-000000000000"]])).toEqual(bad);
+    expect(await gen([...pairs.slice(0, 27), [teams[0], teams[0]]])).toEqual(bad);
+    expect(await gen([...pairs.slice(0, 27), [teams[0], teams[1], teams[2]]])).toEqual(bad);
+    expect(await matchesBySeq(db)).toHaveLength(0);
+    expect(await gen(pairs)).toEqual({ ok: true, data: null });
+  });
+
+  it("p_dir diferente de -1/1", async () => {
+    await genGroup();
+    const m = (await matchesBySeq(db))[0];
+    expect(await admin(db, "admin_move_match", { p_match: m.id, p_dir: 2 })).toEqual(bad);
+  });
+
+  it("chaves: tamanho errado, repetidos, sobrepostos ou desconhecidos", async () => {
+    await closeGroup();
+    const gen = (o: string[], p: string[]) => admin(db, "admin_generate_bracket", { p_ouro: o, p_prata: p });
+    const ouro = teams.slice(0, 4);
+    const prata = teams.slice(4);
+    expect(await gen(teams.slice(0, 3), prata)).toEqual(bad);
+    expect(await gen([teams[0], teams[0], teams[1], teams[2]], prata)).toEqual(bad);
+    expect(await gen(ouro, [teams[3], teams[5], teams[6], teams[7]])).toEqual(bad);
+    expect(await gen(ouro, [...prata.slice(0, 3), "00000000-0000-0000-0000-000000000000"])).toEqual(bad);
+    expect((await matchesBySeq(db)).filter((x) => x.seq >= 29)).toHaveLength(0);
+    expect(await gen(ouro, prata)).toEqual({ ok: true, data: null });
+  });
+
+  it("reset_group com 2ª fase existente dá bracket_exists", async () => {
+    await closeGroup();
+    await admin(db, "admin_generate_bracket", { p_ouro: teams.slice(0, 4), p_prata: teams.slice(4) });
+    expect(await admin(db, "admin_reset_group")).toEqual({ ok: false, error: "bracket_exists" });
+    expect(await matchesBySeq(db)).toHaveLength(36);
   });
 });

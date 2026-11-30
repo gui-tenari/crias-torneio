@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { freshDb, register, rpc, seedTeams, type Envelope } from "./helpers";
 
 let db: PGlite;
 let p: string;
+afterEach(async () => {
+  await db.close();
+});
 beforeEach(async () => {
   db = await freshDb();
   const { players } = await seedTeams(db);
