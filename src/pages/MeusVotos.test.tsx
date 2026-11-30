@@ -8,6 +8,7 @@ import { api } from "../api";
 import { ApiError } from "../apiTypes";
 import { buildFixtureWorld, fixtureState } from "../api.fixture";
 import { useSession } from "../session";
+import { useMyVotes } from "../useMyVotes";
 import { MeusVotos } from "./MeusVotos";
 
 const myVotes = vi.mocked(api.myVotes);
@@ -18,7 +19,8 @@ const pick = (g: "F" | "M") => state.players.find((p) => p.gender === g && (p.te
 
 function Harness() {
   const session = useSession(state.players);
-  return <MeusVotos state={state} crests={{}} session={session} refresh={async () => {}} />;
+  const myVotes = useMyVotes(session.player, session.pin, session.signOut);
+  return <MeusVotos state={state} crests={{}} session={session} myVotes={myVotes} refresh={async () => {}} />;
 }
 
 beforeEach(() => {

@@ -3,16 +3,16 @@ import { LoginForm } from "../components/LoginSheet";
 import { VoteSheet } from "../components/VoteSheet";
 import type { Session } from "../session";
 import type { Match, State } from "../types";
-import { useMyVotes } from "../useMyVotes";
+import type { MyVotes } from "../useMyVotes";
 
-type Props = { state: State; crests: Record<string, string>; session: Session; refresh(): Promise<void> };
+type Props = { state: State; crests: Record<string, string>; session: Session; myVotes: MyVotes; refresh(): Promise<void> };
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export function MeusVotos({ state, crests, session, refresh }: Props) {
+export function MeusVotos({ state, crests, session, myVotes, refresh }: Props) {
   const { player, pin, signIn, signOut } = session;
-  const { votes, error, reload } = useMyVotes(player, pin, signOut);
+  const { votes, error, reload } = myVotes;
   const [voting, setVoting] = useState<Match | null>(null);
 
   if (!player || !pin) {

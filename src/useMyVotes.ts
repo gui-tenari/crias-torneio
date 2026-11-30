@@ -4,11 +4,13 @@ import { ApiError } from "./apiTypes";
 import { messageFor } from "./messages";
 import type { MyVote, Player } from "./types";
 
+export type MyVotes = { votes: MyVote[] | null; error: string | null; reload(): void };
+
 export function useMyVotes(
   player: Player | null,
   pin: string | null,
   onAuthFail: () => void,
-): { votes: MyVote[] | null; error: string | null; reload(): void } {
+): MyVotes {
   const [votes, setVotes] = useState<MyVote[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);

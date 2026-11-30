@@ -5,13 +5,13 @@ const KEY = "crias.session";
 
 type Stored = { playerId: string; pin: string };
 
-// Se o localStorage estiver bloqueado (modo privado), a sessão vive só em memória até recarregar.
+// Se o localStorage falhar na leitura ou na escrita (modo privado, cota), a sessão vive em memória até recarregar.
 let memory: string | null = null;
 const listeners = new Set<() => void>();
 
 function readRaw(): string | null {
   try {
-    return localStorage.getItem(KEY);
+    return localStorage.getItem(KEY) ?? memory;
   } catch {
     return memory;
   }

@@ -40,7 +40,7 @@ export default function App() {
     ) : (
       <p className="empty page">Carregando…</p>
     );
-  } else if (route === "votos") page = <MeusVotos state={state} crests={crests} session={session} refresh={refresh} />;
+  } else if (route === "votos") page = <MeusVotos state={state} crests={crests} session={session} myVotes={myVotes} refresh={refresh} />;
   else if (route === "tabela") page = <Tabela state={state} crests={crests} offline={offline} />;
   else if (route === "times") page = <Times state={state} crests={crests} offline={offline} />;
   else page = <Jogos state={state} crests={crests} offline={offline} renderFooter={footer} />;
