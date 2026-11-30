@@ -1,0 +1,483 @@
+-- Crias Torneio: schema, RPC functions. Paste whole file into the Supabase SQL Editor.
+--
+-- Contract: every RPC except get_state/get_crests returns json
+--   {"ok": true, "data": <value|null>}  or  {"ok": false, "error": "<code>"}
+-- Rule errors are RETURNED, never raised: a raised exception rolls back the
+-- transaction, which would undo the failed-PIN counter that drives the lockout.
+
+create table teams (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  crest text,
+  crest_v int not null default 0
+);
+
+create table players (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  gender text not null check (gender in ('F', 'M')),
+  team_id uuid references teams (id) on delete set null,
+  pin_hash text,
+  registered_at timestamptz,
+  failed_attempts int not null default 0,
+  locked_until timestamptz
+);
+
+create table matches (
+  id uuid primary key default gen_random_uuid(),
+  phase text not null check (phase in ('grupo', 'ouro', 'prata')),
+  stage text not null check (stage in ('grupo', 'semi1', 'semi2', 'terceiro', 'final')),
+  seq int not null,
+  team_a uuid references teams (id),
+  team_b uuid references teams (id),
+  score_a int,
+  score_b int,
+  status text not null default 'agendado' check (status in ('agendado', 'ao_vivo', 'encerrado')),
+  -- deferred so admin_move_match can swap two seq values in one statement
+  constraint matches_seq_key unique (seq) deferrable initially deferred
+);
+
+create table votes (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references matches (id) on delete cascade,
+  voter_id uuid not null references players (id),
+  female_player_id uuid references players (id),
+  male_player_id uuid references players (id),
+  created_at timestamptz not null default now(),
+  unique (match_id, voter_id)
+);
+
+create table settings (
+  id boolean primary key default true check (id),
+  admin_hash text,
+  admin_failed int not null default 0,
+  admin_locked_until timestamptz,
+  mvp_revealed boolean not null default false
+);
+insert into settings default values;
+
+alter table teams enable row level security;
+alter table players enable row level security;
+alter table matches enable row level security;
+alter table votes enable row level security;
+alter table settings enable row level security;
+
+-- Supabase grants table privileges to anon/authenticated by default.
+revoke all on teams, players, matches, votes, settings from anon, authenticated;
+
+-- ---------------------------------------------------------------- helpers
+
+create function _ok(p_data json default null) returns json
+language sql immutable as $$ select json_build_object('ok', true, 'data', p_data) $$;
+
+create function _err(p_code text) returns json
+language sql immutable as $$ select json_build_object('ok', false, 'error', p_code) $$;
+
+-- Returns null on success, otherwise the error code. Updates the lockout counters.
+create function _player_auth(p_player uuid, p_pin text) returns text
+language plpgsql security definer set search_path = public as $$
+declare pl players;
+begin
+  select * into pl from players where id = p_player for update;
+  if not found or pl.pin_hash is null then return 'not_registered'; end if;
+  if pl.locked_until is not null and pl.locked_until > now() then return 'locked'; end if;
+  if pl.pin_hash is distinct from encode(sha256(convert_to(p_player::text || ':' || coalesce(p_pin, ''), 'utf8')), 'hex') then
+    if pl.failed_attempts + 1 >= 5 then
+      update players set failed_attempts = 0, locked_until = now() + interval '10 minutes' where id = p_player;
+    else
+      update players set failed_attempts = failed_attempts + 1 where id = p_player;
+    end if;
+    return 'wrong_pin';
+  end if;
+  update players set failed_attempts = 0, locked_until = null where id = p_player;
+  return null;
+end $$;
+
+create function _admin_auth(p_admin text) returns text
+language plpgsql security definer set search_path = public as $$
+declare s settings;
+begin
+  select * into s from settings for update;
+  if s.admin_hash is null then return 'wrong_admin_pin'; end if;
+  if s.admin_locked_until is not null and s.admin_locked_until > now() then return 'locked'; end if;
+  if s.admin_hash is distinct from encode(sha256(convert_to('admin:' || coalesce(p_admin, ''), 'utf8')), 'hex') then
+    if s.admin_failed + 1 >= 5 then
+      update settings set admin_failed = 0, admin_locked_until = now() + interval '10 minutes';
+    else
+      update settings set admin_failed = admin_failed + 1;
+    end if;
+    return 'wrong_admin_pin';
+  end if;
+  update settings set admin_failed = 0, admin_locked_until = null;
+  return null;
+end $$;
+
+create function _mvp() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object('player_id', pid, 'votes', n) order by n desc, pid), '[]'::json)
+  from (
+    select pid, count(*)::int as n
+    from (select female_player_id as pid from votes union all select male_player_id from votes) x
+    where pid is not null
+    group by pid
+  ) t
+$$;
+
+-- Fills final/terceiro of one bracket from its semis while both are still 'agendado'.
+create function _sync_bracket(p_phase text) returns void
+language plpgsql security definer set search_path = public as $$
+declare s1 matches; s2 matches; both_done boolean;
+begin
+  select * into s1 from matches where phase = p_phase and stage = 'semi1';
+  select * into s2 from matches where phase = p_phase and stage = 'semi2';
+  if s1.id is null or s2.id is null then return; end if;
+  both_done := s1.status = 'encerrado' and s2.status = 'encerrado';
+  update matches set
+    team_a = case when both_done then (case when stage = 'final' then
+                (case when s1.score_a > s1.score_b then s1.team_a else s1.team_b end)
+              else (case when s1.score_a > s1.score_b then s1.team_b else s1.team_a end) end) end,
+    team_b = case when both_done then (case when stage = 'final' then
+                (case when s2.score_a > s2.score_b then s2.team_a else s2.team_b end)
+              else (case when s2.score_a > s2.score_b then s2.team_b else s2.team_a end) end) end
+  where phase = p_phase and stage in ('final', 'terceiro') and status = 'agendado'
+    and not exists (
+      select 1 from matches x where x.phase = p_phase and x.stage in ('final', 'terceiro') and x.status <> 'agendado'
+    );
+end $$;
+
+revoke all on function _ok(json), _err(text), _player_auth(uuid, text), _admin_auth(text), _mvp(), _sync_bracket(text) from public;
+
+-- ---------------------------------------------------------------- public reads
+
+create function get_state() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'teams', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'crest_v', crest_v) order by name), '[]'::json) from teams),
+    'players', (select coalesce(json_agg(json_build_object(
+        'id', id, 'name', name, 'gender', gender, 'team_id', team_id, 'registered', pin_hash is not null
+      ) order by name), '[]'::json) from players),
+    'matches', (select coalesce(json_agg(json_build_object(
+        'id', id, 'phase', phase, 'stage', stage, 'seq', seq, 'team_a', team_a, 'team_b', team_b,
+        'score_a', score_a, 'score_b', score_b, 'status', status
+      ) order by seq), '[]'::json) from matches),
+    'tallies', (select coalesce(json_agg(json_build_object('match_id', match_id, 'player_id', pid, 'votes', n) order by match_id, pid), '[]'::json)
+      from (
+        select match_id, pid, count(*)::int as n
+        from (select match_id, female_player_id as pid from votes union all select match_id, male_player_id from votes) x
+        where pid is not null
+        group by match_id, pid
+      ) t),
+    'mvp_revealed', (select mvp_revealed from settings),
+    'mvp', case when (select mvp_revealed from settings) then _mvp() else '[]'::json end
+  )
+$$;
+
+create function get_crests() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object('team_id', id, 'crest', crest) order by name), '[]'::json)
+  from teams where crest is not null
+$$;
+
+-- ---------------------------------------------------------------- player auth
+
+create function register(p_player uuid, p_pin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare pl players;
+begin
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then return _err('invalid_pin'); end if;
+  select * into pl from players where id = p_player for update;
+  if not found then return _err('not_found'); end if;
+  if pl.pin_hash is not null then return _err('already_registered'); end if;
+  update players set
+    pin_hash = encode(sha256(convert_to(p_player::text || ':' || p_pin, 'utf8')), 'hex'),
+    registered_at = now(), failed_attempts = 0, locked_until = null
+  where id = p_player;
+  return _ok();
+end $$;
+
+create function login(p_player uuid, p_pin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _player_auth(p_player, p_pin);
+  if e is not null then return _err(e); end if;
+  return _ok();
+end $$;
+
+create function cast_vote(p_player uuid, p_pin text, p_match uuid, p_female uuid, p_male uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text; m matches;
+begin
+  e := _player_auth(p_player, p_pin);
+  if e is not null then return _err(e); end if;
+  select * into m from matches where id = p_match;
+  if not found or m.status <> 'encerrado' then return _err('match_not_finished'); end if;
+  if exists (select 1 from votes where match_id = p_match and voter_id = p_player) then
+    return _err('already_voted');
+  end if;
+  if p_female = p_player or p_male = p_player then return _err('self_vote'); end if;
+  if p_female is not null and not exists (
+       select 1 from players where id = p_female and gender = 'F' and team_id in (m.team_a, m.team_b)) then
+    return _err('invalid_choice');
+  end if;
+  if p_male is not null and not exists (
+       select 1 from players where id = p_male and gender = 'M' and team_id in (m.team_a, m.team_b)) then
+    return _err('invalid_choice');
+  end if;
+  if p_female is null and exists (
+       select 1 from players where gender = 'F' and team_id in (m.team_a, m.team_b) and id <> p_player) then
+    return _err('choice_required');
+  end if;
+  if p_male is null and exists (
+       select 1 from players where gender = 'M' and team_id in (m.team_a, m.team_b) and id <> p_player) then
+    return _err('choice_required');
+  end if;
+  insert into votes (match_id, voter_id, female_player_id, male_player_id)
+  values (p_match, p_player, p_female, p_male);
+  return _ok();
+end $$;
+
+create function my_votes(p_player uuid, p_pin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _player_auth(p_player, p_pin);
+  if e is not null then return _err(e); end if;
+  return _ok((
+    select coalesce(json_agg(json_build_object(
+      'match_id', match_id, 'female_player_id', female_player_id,
+      'male_player_id', male_player_id, 'created_at', created_at
+    ) order by created_at), '[]'::json)
+    from votes where voter_id = p_player
+  ));
+end $$;
+
+create function set_crest(p_player uuid, p_pin text, p_team uuid, p_crest text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _player_auth(p_player, p_pin);
+  if e is not null then return _err(e); end if;
+  if not exists (select 1 from players where id = p_player and team_id = p_team) then
+    return _err('not_your_team');
+  end if;
+  if length(p_crest) > 60000 then return _err('crest_too_large'); end if;
+  update teams set crest = p_crest, crest_v = crest_v + 1 where id = p_team;
+  return _ok();
+end $$;
+
+-- ---------------------------------------------------------------- organizer
+
+create function admin_check(p_admin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  return _ok();
+end $$;
+
+create function admin_save_team(p_admin text, p_id uuid, p_name text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text; v_id uuid;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  if p_name is null or btrim(p_name) = '' then return _err('name_required'); end if;
+  if p_id is null then
+    if (select count(*) from teams) >= 8 then return _err('too_many_teams'); end if;
+    insert into teams (name) values (btrim(p_name)) returning id into v_id;
+  else
+    update teams set name = btrim(p_name) where id = p_id returning id into v_id;
+  end if;
+  return _ok(to_json(v_id));
+end $$;
+
+create function admin_delete_team(p_admin text, p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  if exists (select 1 from matches where team_a = p_id or team_b = p_id) then
+    return _err('team_has_matches');
+  end if;
+  delete from teams where id = p_id;
+  return _ok();
+end $$;
+
+create function admin_set_crest(p_admin text, p_team uuid, p_crest text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  if length(p_crest) > 60000 then return _err('crest_too_large'); end if;
+  update teams set crest = p_crest, crest_v = crest_v + 1 where id = p_team;
+  return _ok();
+end $$;
+
+create function admin_add_player(p_admin text, p_name text, p_gender text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text; v_id uuid;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  if p_name is null or btrim(p_name) = '' then return _err('name_required'); end if;
+  insert into players (name, gender) values (btrim(p_name), p_gender) returning id into v_id;
+  return _ok(to_json(v_id));
+end $$;
+
+create function admin_set_player_team(p_admin text, p_player uuid, p_team uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  update players set team_id = p_team where id = p_player;
+  return _ok();
+end $$;
+
+create function admin_reset_player(p_admin text, p_player uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  update players set pin_hash = null, registered_at = null, failed_attempts = 0, locked_until = null
+  where id = p_player;
+  return _ok();
+end $$;
+
+create function admin_generate_group(p_admin text, p_pairs json) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  if (select count(*) from teams) <> 8 then return _err('need_8_teams'); end if;
+  if exists (select 1 from matches where phase = 'grupo') then return _err('group_exists'); end if;
+  insert into matches (phase, stage, seq, team_a, team_b)
+  select 'grupo', 'grupo', ord::int, (pair ->> 0)::uuid, (pair ->> 1)::uuid
+  from json_array_elements(p_pairs) with ordinality as t(pair, ord);
+  return _ok();
+end $$;
+
+create function admin_reset_group(p_admin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  if exists (select 1 from matches where phase = 'grupo' and status <> 'agendado') then
+    return _err('group_started');
+  end if;
+  delete from matches where phase = 'grupo';
+  return _ok();
+end $$;
+
+create function admin_set_match(p_admin text, p_match uuid, p_status text, p_score_a int, p_score_b int) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text; m matches;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  select * into m from matches where id = p_match for update;
+  if p_status <> 'agendado' and (m.team_a is null or m.team_b is null) then
+    return _err('teams_missing');
+  end if;
+  if p_status = 'encerrado' then
+    if p_score_a is null or p_score_b is null then return _err('score_required'); end if;
+    if p_score_a = p_score_b then return _err('tie_not_allowed'); end if;
+  end if;
+  update matches set status = p_status, score_a = p_score_a, score_b = p_score_b where id = p_match;
+  if m.stage in ('semi1', 'semi2') then perform _sync_bracket(m.phase); end if;
+  return _ok();
+end $$;
+
+create function admin_move_match(p_admin text, p_match uuid, p_dir int) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text; a matches; b matches;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  if p_dir not in (-1, 1) then return _err('cannot_move'); end if;
+  select * into a from matches where id = p_match;
+  select * into b from matches where seq = a.seq + p_dir;
+  if a.id is null or b.id is null or a.status <> 'agendado' or b.status <> 'agendado' or a.phase <> b.phase then
+    return _err('cannot_move');
+  end if;
+  update matches set seq = case when id = a.id then b.seq else a.seq end where id in (a.id, b.id);
+  return _ok();
+end $$;
+
+create function admin_generate_bracket(p_admin text, p_ouro uuid[], p_prata uuid[]) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  if not exists (select 1 from matches where phase = 'grupo')
+     or exists (select 1 from matches where phase = 'grupo' and status <> 'encerrado') then
+    return _err('group_not_finished');
+  end if;
+  if exists (select 1 from matches where phase in ('ouro', 'prata')) then return _err('bracket_exists'); end if;
+  insert into matches (phase, stage, seq, team_a, team_b) values
+    ('prata', 'semi1', 29, p_prata[1], p_prata[4]),
+    ('prata', 'semi2', 30, p_prata[2], p_prata[3]),
+    ('ouro', 'semi1', 31, p_ouro[1], p_ouro[4]),
+    ('ouro', 'semi2', 32, p_ouro[2], p_ouro[3]),
+    ('prata', 'terceiro', 33, null, null),
+    ('ouro', 'terceiro', 34, null, null),
+    ('prata', 'final', 35, null, null),
+    ('ouro', 'final', 36, null, null);
+  return _ok();
+end $$;
+
+create function admin_reset_bracket(p_admin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  if exists (select 1 from matches where phase in ('ouro', 'prata') and status = 'encerrado') then
+    return _err('bracket_started');
+  end if;
+  delete from matches where phase in ('ouro', 'prata');
+  return _ok();
+end $$;
+
+create function admin_mvp(p_admin text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  return _ok(_mvp());
+end $$;
+
+create function admin_reveal_mvp(p_admin text, p_revealed boolean) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  e := _admin_auth(p_admin);
+  if e is not null then return _err(e); end if;
+  update settings set mvp_revealed = coalesce(p_revealed, false);
+  return _ok();
+end $$;
+
+grant execute on function
+  get_state(), get_crests(),
+  register(uuid, text), login(uuid, text),
+  cast_vote(uuid, text, uuid, uuid, uuid), my_votes(uuid, text), set_crest(uuid, text, uuid, text),
+  admin_check(text), admin_save_team(text, uuid, text), admin_delete_team(text, uuid),
+  admin_set_crest(text, uuid, text), admin_add_player(text, text, text),
+  admin_set_player_team(text, uuid, uuid), admin_reset_player(text, uuid),
+  admin_generate_group(text, json), admin_reset_group(text),
+  admin_set_match(text, uuid, text, int, int), admin_move_match(text, uuid, int),
+  admin_generate_bracket(text, uuid[], uuid[]), admin_reset_bracket(text),
+  admin_mvp(text), admin_reveal_mvp(text, boolean)
+to anon;
+
+-- Set the organizer PIN (4 to 12 characters) once, after running this file:
+-- update settings set admin_hash = encode(sha256(convert_to('admin:' || 'SEU_PIN', 'utf8')), 'hex');
