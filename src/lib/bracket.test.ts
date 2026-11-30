@@ -66,6 +66,26 @@ describe("bracketIsStale", () => {
     expect(bracketIsStale(swapped, semis)).toBe(true);
   });
 
+  it("verdadeiro quando 1º e 3º trocam (mesmos times, confrontos errados)", () => {
+    const swapped = rows(["t3", "t2", "t1", "t4", "t5", "t6", "t7", "t8"]);
+    expect(bracketIsStale(swapped, semis)).toBe(true);
+  });
+
+  it("verdadeiro quando a ordem muda dentro do 5º ao 8º", () => {
+    const swapped = rows(["t1", "t2", "t3", "t4", "t7", "t6", "t5", "t8"]);
+    expect(bracketIsStale(swapped, semis)).toBe(true);
+  });
+
+  it("falso quando só a ordem dos times dentro do mesmo confronto muda", () => {
+    const flipped = [
+      semi("ouro", "semi1", "t4", "t1"),
+      semi("ouro", "semi2", "t3", "t2"),
+      semi("prata", "semi1", "t8", "t5"),
+      semi("prata", "semi2", "t7", "t6"),
+    ];
+    expect(bracketIsStale(rows(ORDER), flipped)).toBe(false);
+  });
+
   it("falso quando não há jogos de 2ª fase", () => {
     const swapped = rows(["t1", "t2", "t3", "t5", "t4", "t6", "t7", "t8"]);
     expect(bracketIsStale(swapped, [groupMatch(1)])).toBe(false);

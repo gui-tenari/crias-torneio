@@ -4,7 +4,7 @@ import { ApiError } from "./apiTypes";
 import { messageFor } from "./messages";
 import type { MyVote, Player } from "./types";
 
-export type MyVotes = { votes: MyVote[] | null; error: string | null; reload(): void };
+export type MyVotes = { votes: MyVote[] | null; error: string | null; networkError: boolean; reload(): void };
 
 export function useMyVotes(
   player: Player | null,
@@ -13,6 +13,7 @@ export function useMyVotes(
 ): MyVotes {
   const [votes, setVotes] = useState<MyVote[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState(false);
   const [tick, setTick] = useState(0);
   const authFail = useRef(onAuthFail);
   authFail.current = onAuthFail;
@@ -21,18 +22,27 @@ export function useMyVotes(
   useEffect(() => {
     setVotes(null);
     setError(null);
+    setNetworkError(false);
   }, [playerId, pin]);
 
   useEffect(() => {
     if (!playerId || !pin) return;
     let stale = false;
     api.myVotes(playerId, pin).then(
-      (v) => !stale && setVotes(v),
+      (v) => {
+        if (stale) return;
+        setVotes(v);
+        setError(null);
+        setNetworkError(false);
+      },
       (err) => {
         if (stale) return;
         const code = err instanceof ApiError ? err.code : "network";
         if (code === "wrong_pin" || code === "not_registered") authFail.current();
-        else setError(messageFor(code));
+        else {
+          setError(messageFor(code));
+          setNetworkError(code === "network");
+        }
       },
     );
     return () => {
@@ -41,5 +51,5 @@ export function useMyVotes(
   }, [playerId, pin, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  return { votes, error, reload };
+  return { votes, error, networkError, reload };
 }

@@ -40,6 +40,7 @@ O PIN de organizador é o que você definiu no passo 4 de "Colocar no ar".
 | Situação | O que fazer |
 |---|---|
 | Alguém esqueceu o PIN | Organizar > Jogadores > Zerar PIN, ao lado do nome da pessoa |
+| Jogador duplicado ou cadastrado errado (não existe apagar jogador) | Em Organizar > Times, toque em tirar ao lado do nome para deixar a pessoa sem time. Quem está sem time não aparece como opção em nenhuma votação de jogo. Votos que ela já recebeu continuam contando |
 | Placar errado | Em Jogos, toque em Corrigir placar no jogo |
 | Aparece o aviso de que a classificação mudou depois das chaves (um placar da 1ª fase foi corrigido depois de gerar as chaves) | Em Chaves, toque em Refazer chaves. Só funciona antes de qualquer jogo da 2ª fase terminar |
 

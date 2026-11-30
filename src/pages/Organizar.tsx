@@ -7,6 +7,7 @@ import { PlayersAdmin } from "../components/admin/PlayersAdmin";
 import { TeamsAdmin } from "../components/admin/TeamsAdmin";
 import { useAdminRunner } from "../components/admin/useAdminRunner";
 import { ApiError } from "../apiTypes";
+import { OfflineNotice } from "../components/OfflineNotice";
 import { bracketIsStale } from "../lib/bracket";
 import { computeStandings } from "../lib/standings";
 import { messageFor } from "../messages";
@@ -35,7 +36,7 @@ function writePin(pin: string | null) {
   }
 }
 
-type Props = { state: State; crests: Record<string, string>; refresh(): Promise<void> };
+type Props = { state: State; offline?: boolean; crests: Record<string, string>; refresh(): Promise<void> };
 
 const TABS = [
   { id: "jogos", label: "Jogos" },
@@ -62,6 +63,7 @@ export function Organizar(props: Props) {
   if (pin === null) {
     return (
       <PinEntry
+        offline={props.offline ?? false}
         notice={lost ? "O PIN de organizador não vale mais. Entre de novo." : undefined}
         onEnter={(p) => {
           writePin(p);
@@ -74,7 +76,7 @@ export function Organizar(props: Props) {
   return <Area {...props} pin={pin} onSignOut={signOut} onAuthLost={authLost} />;
 }
 
-function PinEntry({ onEnter, notice }: { onEnter(pin: string): void; notice?: string }) {
+function PinEntry({ onEnter, notice, offline }: { onEnter(pin: string): void; notice?: string; offline: boolean }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,6 +97,7 @@ function PinEntry({ onEnter, notice }: { onEnter(pin: string): void; notice?: st
 
   return (
     <div className="page">
+      <OfflineNotice offline={offline} />
       <h2 className="section-title">Organizar</h2>
       <form className="login" onSubmit={(e) => void submit(e)}>
         {notice && <p className="notice" role="status">{notice}</p>}
@@ -109,13 +112,14 @@ function PinEntry({ onEnter, notice }: { onEnter(pin: string): void; notice?: st
   );
 }
 
-function Area({ state, crests, refresh, pin, onSignOut, onAuthLost }: Props & { pin: string; onSignOut(): void; onAuthLost(): void }) {
+function Area({ state, offline = false, crests, refresh, pin, onSignOut, onAuthLost }: Props & { pin: string; onSignOut(): void; onAuthLost(): void }) {
   const [tab, setTab] = useState<Tab>("jogos");
   const admin = useAdminRunner(pin, onAuthLost, refresh);
   const stale = bracketIsStale(computeStandings(state.teams, state.matches), state.matches);
 
   return (
     <div className="page">
+      <OfflineNotice offline={offline} />
       <div className="page-head">
         <h2 className="section-title">Organizar</h2>
         <button type="button" className="btn btn--ghost" onClick={onSignOut}>Sair</button>

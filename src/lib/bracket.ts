@@ -13,12 +13,15 @@ export function groupFinished(matches: Match[]): boolean {
 
 export function bracketIsStale(rows: StandingsRow[], matches: Match[]): boolean {
   const seeded = seedBracket(rows);
+  const pairKey = (a: string | null, b: string | null) => [a, b].sort().join("|");
   for (const phase of ["ouro", "prata"] as const) {
-    const semis = matches.filter((m) => m.phase === phase && (m.stage === "semi1" || m.stage === "semi2"));
-    if (semis.length === 0) continue;
-    const inBracket = semis.flatMap((m) => [m.team_a, m.team_b]).filter((t): t is string => t != null);
-    const expected = new Set(seeded[phase]);
-    if (inBracket.length !== expected.size || inBracket.some((t) => !expected.has(t))) return true;
+    const semi1 = matches.find((m) => m.phase === phase && m.stage === "semi1");
+    const semi2 = matches.find((m) => m.phase === phase && m.stage === "semi2");
+    if (!semi1 && !semi2) continue;
+    const s = seeded[phase];
+    // Semis seguem o seed: 1º x 4º e 2º x 3º dentro de cada fase.
+    if (!semi1 || pairKey(semi1.team_a, semi1.team_b) !== pairKey(s[0], s[3])) return true;
+    if (!semi2 || pairKey(semi2.team_a, semi2.team_b) !== pairKey(s[1], s[2])) return true;
   }
   return false;
 }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./apiTypes";
 import type { State } from "./types";
 
 vi.mock("./api", () => ({ api: { getState: vi.fn(), getCrests: vi.fn() } }));
@@ -52,6 +53,21 @@ describe("useTournament", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20_000);
     });
+    expect(result.current.offline).toBe(false);
+  });
+
+  it("server_error marca serverError, e some quando a busca volta a funcionar", async () => {
+    getState.mockRejectedValueOnce(new ApiError("server_error"));
+    const { result } = renderHook(() => useTournament());
+    await act(async () => {});
+    expect(result.current.offline).toBe(true);
+    expect(result.current.serverError).toBe(true);
+
+    getState.mockResolvedValueOnce(make(0));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(result.current.serverError).toBe(false);
     expect(result.current.offline).toBe(false);
   });
 

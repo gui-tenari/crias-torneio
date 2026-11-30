@@ -352,6 +352,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 
 .team__rename { flex: 1; min-width: 0; }
 .team .admin-actions { margin-bottom: 4px; }
+.team__delete { margin-top: 14px; min-height: 44px; font-size: 13px; }
 .roster__name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .roster__action, .row__action { min-height: 44px; flex: none; }
 .inline-form { display: flex; gap: 8px; align-items: center; margin-top: 12px; }

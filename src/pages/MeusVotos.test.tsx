@@ -55,6 +55,19 @@ describe("MeusVotos", () => {
     expect(screen.getByLabelText("Buscar seu nome")).toBeTruthy();
   });
 
+  it("falha de rede mostra Tentar de novo, que refaz a chamada e limpa o aviso", async () => {
+    myVotes.mockRejectedValueOnce(new ApiError("network"));
+    myVotes.mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<Harness />);
+    expect(await screen.findByText("Sem conexão. Tente de novo.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByRole("region", { name: "Faltam votar" })).toBeTruthy();
+    expect(myVotes).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Sem conexão. Tente de novo.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+  });
+
   it("sem sessão mostra o login", () => {
     localStorage.clear();
     render(<Harness />);

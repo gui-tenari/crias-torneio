@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { ApiError } from "./apiTypes";
 import type { State } from "./types";
 
 const POLL_MS = 20_000;
@@ -8,23 +9,28 @@ export function useTournament(): {
   state: State | null;
   crests: Record<string, string>;
   offline: boolean;
+  /** O servidor respondeu mas recusou (schema ausente ou sem permissão): não é problema de conexão. */
+  serverError: boolean;
   refresh(): Promise<void>;
 } {
   const [state, setState] = useState<State | null>(null);
   const [crests, setCrests] = useState<Record<string, string>>({});
   const [offline, setOffline] = useState(false);
+  const [serverError, setServerError] = useState(false);
   const crestKey = useRef("");
 
   const refresh = useCallback(async () => {
     let next: State;
     try {
       next = await api.getState();
-    } catch {
+    } catch (err) {
       setOffline(true);
+      setServerError(err instanceof ApiError && err.code === "server_error");
       return;
     }
     setState(next);
     setOffline(false);
+    setServerError(false);
 
     const key = next.teams.map((t) => `${t.id}:${t.crest_v}`).join("|");
     if (key === crestKey.current) return;
@@ -50,5 +56,5 @@ export function useTournament(): {
     };
   }, [refresh]);
 
-  return { state, crests, offline, refresh };
+  return { state, crests, offline, serverError, refresh };
 }

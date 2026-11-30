@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Header } from "./components/Header";
 import { LoginSheet } from "./components/LoginSheet";
 import { TabBar } from "./components/TabBar";
@@ -17,10 +17,16 @@ type Flow = { kind: "login" | "vote"; matchId: string };
 
 export default function App() {
   const route = useRoute();
-  const { state, crests, offline, refresh } = useTournament();
+  const { state, crests, offline, serverError, refresh } = useTournament();
   const session = useSession(state?.players ?? []);
   const myVotes = useMyVotes(session.player, session.pin, session.signOut);
   const [flow, setFlow] = useState<Flow | null>(null);
+
+  // Cada busca bem-sucedida entrega um novo objeto de estado: se my_votes tinha falhado por rede, tenta de novo.
+  const { networkError, reload: reloadVotes } = myVotes;
+  useEffect(() => {
+    if (state && networkError) reloadVotes();
+  }, [state]);
 
   const votedIds = new Set((myVotes.votes ?? []).map((v) => v.match_id));
   const footer = (matchId: string) =>
@@ -34,13 +40,15 @@ export default function App() {
 
   let page;
   if (!state) {
-    page = offline ? (
+    page = serverError ? (
+      <p className="notice" role="alert">O app ainda não está configurado. Avise a organização.</p>
+    ) : offline ? (
       <p className="notice" role="status">Sem conexão. Tentando de novo…</p>
     ) : (
       <p className="empty page">Carregando…</p>
     );
-  } else if (route === "organizar") page = <Organizar state={state} crests={crests} refresh={refresh} />;
-  else if (route === "votos") page = <MeusVotos state={state} crests={crests} session={session} myVotes={myVotes} refresh={refresh} />;
+  } else if (route === "organizar") page = <Organizar state={state} offline={offline} crests={crests} refresh={refresh} />;
+  else if (route === "votos") page = <MeusVotos state={state} offline={offline} crests={crests} session={session} myVotes={myVotes} refresh={refresh} />;
   else if (route === "tabela") page = <Tabela state={state} crests={crests} offline={offline} />;
   else if (route === "times") page = <Times state={state} crests={crests} offline={offline} session={session} refresh={refresh} />;
   else page = <Jogos state={state} crests={crests} offline={offline} renderFooter={footer} />;

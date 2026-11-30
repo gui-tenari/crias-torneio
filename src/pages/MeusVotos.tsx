@@ -1,16 +1,17 @@
 import { useState } from "react";
+import { OfflineNotice } from "../components/OfflineNotice";
 import { LoginForm } from "../components/LoginSheet";
 import { VoteSheet } from "../components/VoteSheet";
 import type { Session } from "../session";
 import type { Match, State } from "../types";
 import type { MyVotes } from "../useMyVotes";
 
-type Props = { state: State; crests: Record<string, string>; session: Session; myVotes: MyVotes; refresh(): Promise<void> };
+type Props = { state: State; offline?: boolean; crests: Record<string, string>; session: Session; myVotes: MyVotes; refresh(): Promise<void> };
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export function MeusVotos({ state, crests, session, myVotes, refresh }: Props) {
+export function MeusVotos({ state, offline = false, crests, session, myVotes, refresh }: Props) {
   const { player, pin, signIn, signOut } = session;
   const { votes, error, reload } = myVotes;
   const [voting, setVoting] = useState<Match | null>(null);
@@ -18,6 +19,7 @@ export function MeusVotos({ state, crests, session, myVotes, refresh }: Props) {
   if (!player || !pin) {
     return (
       <div className="page">
+        <OfflineNotice offline={offline} />
         <h2 className="section-title">Meus votos</h2>
         <LoginForm
           players={state.players}
@@ -44,6 +46,7 @@ export function MeusVotos({ state, crests, session, myVotes, refresh }: Props) {
 
   return (
     <div className="page">
+      <OfflineNotice offline={offline} />
       <header className="me">
         <div>
           <h2 className="me__name">{player.name}</h2>
@@ -51,7 +54,12 @@ export function MeusVotos({ state, crests, session, myVotes, refresh }: Props) {
         </div>
         <button type="button" className="btn btn--ghost" onClick={signOut}>Sair</button>
       </header>
-      {error && <p className="notice" role="alert">{error}</p>}
+      {error && (
+        <div className="stack">
+          <p className="notice" role="alert">{error}</p>
+          <button type="button" className="btn btn--ghost" onClick={reload}>Tentar de novo</button>
+        </div>
+      )}
       {votes && (
         <>
           <section aria-labelledby="sec-faltam">

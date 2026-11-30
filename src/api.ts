@@ -12,8 +12,15 @@ function createSupabaseApi(url: string, key: string): Api {
 
   // get_state e get_crests devolvem json cru; todas as outras devolvem o envelope {ok, data|error}.
   async function call<T>(name: string, args: Record<string, unknown> = {}, raw = false): Promise<T> {
-    const { data, error } = await supabase.rpc(name, args);
-    if (error) throw new ApiError("network");
+    let res;
+    try {
+      res = await supabase.rpc(name, args);
+    } catch {
+      throw new ApiError("network");
+    }
+    const { data, error, status } = res;
+    // postgrest-js devolve falha de fetch como erro com status 0; qualquer status HTTP real (404 de função ausente, 401/403) é o servidor recusando.
+    if (error) throw new ApiError(status === 0 ? "network" : "server_error");
     if (raw) return data as T;
     const env = data as Envelope<T> | null;
     if (!env || typeof env !== "object") throw new ApiError("network");

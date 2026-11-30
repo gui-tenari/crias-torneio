@@ -66,4 +66,10 @@ describe("fixture mirrors server input validation", () => {
     expect(await code(api.adminAddPlayer(PIN, "Fulano", "X" as never))).toBe("invalid_input");
     expect(await code(api.adminAddPlayer(PIN, "Fulano", "M"))).toBe("ok");
   });
+
+  it("adminSetCrest: só data:image é aceito; URL externa é invalid_input", async () => {
+    const { api, ids } = setup();
+    expect(await code(api.adminSetCrest(PIN, ids[0], "https://evil.example/pixel.png"))).toBe("invalid_input");
+    expect(await code(api.adminSetCrest(PIN, ids[0], "data:image/jpeg;base64,AAAA"))).toBe("ok");
+  });
 });

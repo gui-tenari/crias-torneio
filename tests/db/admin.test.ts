@@ -92,12 +92,22 @@ describe("times e jogadores", () => {
   });
 
   it("brasão: 60001 caracteres dá crest_too_large; válido sobe crest_v", async () => {
-    expect(await admin(db, "admin_set_crest", { p_team: teams[0], p_crest: "x".repeat(60001) })).toEqual({ ok: false, error: "crest_too_large" });
-    expect(await admin(db, "admin_set_crest", { p_team: teams[0], p_crest: "x".repeat(60000) })).toEqual({ ok: true, data: null });
-    await admin(db, "admin_set_crest", { p_team: teams[0], p_crest: "data:abc" });
+    const prefix = "data:image/jpeg;base64,";
+    expect(await admin(db, "admin_set_crest", { p_team: teams[0], p_crest: prefix + "A".repeat(60001 - prefix.length) })).toEqual({ ok: false, error: "crest_too_large" });
+    expect(await admin(db, "admin_set_crest", { p_team: teams[0], p_crest: prefix + "A".repeat(60000 - prefix.length) })).toEqual({ ok: true, data: null });
+    await admin(db, "admin_set_crest", { p_team: teams[0], p_crest: "data:image/jpeg;base64,abc" });
     const s = await rpc<any>(db, "get_state");
     expect(s.teams.find((t: any) => t.id === teams[0]).crest_v).toBe(2);
-    expect(await rpc(db, "get_crests")).toEqual([{ team_id: teams[0], crest: "data:abc" }]);
+    expect(await rpc(db, "get_crests")).toEqual([{ team_id: teams[0], crest: "data:image/jpeg;base64,abc" }]);
+  });
+
+  it("brasão que não é data:image (URL externa) dá invalid_input e não grava", async () => {
+    for (const bad of ["https://evil.example/pixel.png", "x", "data:text/html;base64,AAAA", ""]) {
+      expect(await admin(db, "admin_set_crest", { p_team: teams[0], p_crest: bad })).toEqual({ ok: false, error: "invalid_input" });
+    }
+    expect(await rpc(db, "get_crests")).toEqual([]);
+    const s = await rpc<any>(db, "get_state");
+    expect(s.teams.find((t: any) => t.id === teams[0]).crest_v).toBe(0);
   });
 
   it("admin_reset_player permite novo register e mantém os votos", async () => {

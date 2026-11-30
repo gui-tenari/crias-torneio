@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../../api";
 import type { Player, State, Team } from "../../types";
 import { Crest } from "../Crest";
+import { ConfirmSheet } from "./ConfirmSheet";
 import { CrestUpload } from "./CrestUpload";
 import type { AdminRunner } from "./useAdminRunner";
 
@@ -54,6 +55,7 @@ function TeamCard({ team, members, free, crests, admin }: CardProps) {
   const [draft, setDraft] = useState(team.name);
   const [pick, setPick] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const renamed = draft.trim() !== "" && draft.trim() !== team.name;
 
@@ -119,6 +121,20 @@ function TeamCard({ team, members, free, crests, admin }: CardProps) {
         </button>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
+      <button type="button" className="btn btn--ghost team__delete" disabled={admin.busy} onClick={() => setAsking(true)}>
+        Apagar time<span className="sr-only">{` ${team.name}`}</span>
+      </button>
+      {asking && (
+        <ConfirmSheet
+          title="Apagar time"
+          confirmLabel="Sim, apagar time"
+          busy={admin.busy}
+          onClose={() => setAsking(false)}
+          onConfirm={() => admin.run((pin) => api.adminDeleteTeam(pin, team.id))}
+        >
+          <p>Apagar o time {team.name} e deixar os integrantes sem time?</p>
+        </ConfirmSheet>
+      )}
     </article>
   );
 }

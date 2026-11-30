@@ -1,5 +1,6 @@
 const MESSAGES: Record<string, string> = {
   network: "Sem conexão. Tente de novo.",
+  server_error: "O servidor recusou o pedido. Avise a organização.",
   invalid_pin: "O PIN precisa ter exatamente 4 números.",
   already_registered: "Este jogador já tem PIN. Use o login.",
   not_found: "Jogador não encontrado.",
@@ -17,7 +18,7 @@ const MESSAGES: Record<string, string> = {
   wrong_admin_pin: "PIN de organizador incorreto.",
   too_many_teams: "O torneio já tem 8 times.",
   name_required: "Digite um nome.",
-  team_has_matches: "Este time já tem jogos e não pode ser removido.",
+  team_has_matches: "Esse time já tem jogos. Apague os jogos da 1ª fase antes.",
   need_8_teams: "São necessários exatamente 8 times.",
   group_exists: "Os jogos da 1ª fase já foram gerados.",
   group_started: "Já há jogo em andamento ou encerrado na 1ª fase.",

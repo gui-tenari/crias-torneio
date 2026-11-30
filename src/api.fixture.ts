@@ -225,6 +225,7 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
       const p = login(playerId, pin);
       if (p.team_id !== teamId) throw new ApiError("not_your_team");
       if (crest.length > 60000) throw new ApiError("crest_too_large");
+      if (!crest.startsWith("data:image/")) throw new ApiError("invalid_input");
       w.crests[teamId] = crest;
       w.teams.find((t) => t.id === teamId)!.crest_v++;
     },
@@ -254,6 +255,7 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
     async adminSetCrest(pin, teamId, crest) {
       admin(pin);
       if (crest.length > 60000) throw new ApiError("crest_too_large");
+      if (!crest.startsWith("data:image/")) throw new ApiError("invalid_input");
       w.crests[teamId] = crest;
       const t = w.teams.find((x) => x.id === teamId);
       if (t) t.crest_v++;

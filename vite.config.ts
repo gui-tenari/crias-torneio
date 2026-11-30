@@ -7,6 +7,9 @@ export default defineConfig(({ mode }) => {
   if (mode === "production" && !env.VITE_SUPABASE_URL) {
     throw new Error("VITE_SUPABASE_URL é obrigatória no build de produção (sem ela o app usaria dados de exemplo).");
   }
+  if (mode === "production" && !env.VITE_SUPABASE_KEY) {
+    throw new Error("VITE_SUPABASE_KEY é obrigatória no build de produção (sem ela a página abre em branco).");
+  }
   return {
     base: "./",
     plugins: [react()],

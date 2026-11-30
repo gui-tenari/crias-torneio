@@ -122,7 +122,11 @@ describe("set_crest", () => {
       ok: false,
       error: "crest_too_large",
     });
-    expect(await rpc(db, "set_crest", { p_player: voter, p_pin: "1234", p_team: teams[2], p_crest: "ok" })).toEqual({
+    expect(await rpc(db, "set_crest", { p_player: voter, p_pin: "1234", p_team: teams[2], p_crest: "https://evil.example/pixel.png" })).toEqual({
+      ok: false,
+      error: "invalid_input",
+    });
+    expect(await rpc(db, "set_crest", { p_player: voter, p_pin: "1234", p_team: teams[2], p_crest: "data:image/jpeg;base64,/9j/4AAQ" })).toEqual({
       ok: true,
       data: null,
     });

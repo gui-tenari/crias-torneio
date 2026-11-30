@@ -255,6 +255,8 @@ begin
     return _err('not_your_team');
   end if;
   if length(p_crest) > 60000 then return _err('crest_too_large'); end if;
+  -- Só imagem embutida: uma URL externa seria buscada pelo navegador de todo visitante.
+  if p_crest is null or p_crest not like 'data:image/%' then return _err('invalid_input'); end if;
   update teams set crest = p_crest, crest_v = crest_v + 1 where id = p_team;
   return _ok();
 end $$;
@@ -306,6 +308,8 @@ begin
   e := _admin_auth(p_admin);
   if e is not null then return _err(e); end if;
   if length(p_crest) > 60000 then return _err('crest_too_large'); end if;
+  -- Só imagem embutida: uma URL externa seria buscada pelo navegador de todo visitante.
+  if p_crest is null or p_crest not like 'data:image/%' then return _err('invalid_input'); end if;
   update teams set crest = p_crest, crest_v = crest_v + 1 where id = p_team;
   return _ok();
 end $$;
