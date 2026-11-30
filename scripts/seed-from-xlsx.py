@@ -11,6 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+GENDERS = {"f": "F", "feminino": "F", "m": "M", "masculino": "M"}
 LABELS = {"vagas livres", "inscricoes pagas", "inscrições pagas", "uniformes pagos", "pagamentos pendentes"}
 
 
@@ -30,53 +31,61 @@ def read_rows(path):
             for si in root.findall("m:si", NS):
                 shared.append("".join(t.text or "" for t in si.iter("{%s}t" % NS["m"])))
         sheets = sorted(n for n in z.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", n))
-        root = ET.fromstring(z.read(sheets[0]))
-        rows = []
-        for row in root.iter("{%s}row" % NS["m"]):
-            cells = {}
-            for c in row.findall("m:c", NS):
-                t = c.get("t")
-                v = c.find("m:v", NS)
-                if t == "s" and v is not None:
-                    val = shared[int(v.text)]
-                elif t == "inlineStr":
-                    val = "".join(x.text or "" for x in c.iter("{%s}t" % NS["m"]))
-                else:
-                    val = v.text if v is not None and v.text is not None else ""
-                cells[col_index(c.get("r"))] = val.strip()
-            rows.append(cells)
-        return rows
+        return [parse_sheet(z.read(n), shared) for n in sheets]
+
+
+def parse_sheet(data, shared):
+    root = ET.fromstring(data)
+    rows = []
+    for row in root.iter("{%s}row" % NS["m"]):
+        cells = {}
+        for c in row.findall("m:c", NS):
+            t = c.get("t")
+            v = c.find("m:v", NS)
+            if t == "s" and v is not None:
+                val = shared[int(v.text)]
+            elif t == "inlineStr":
+                val = "".join(x.text or "" for x in c.iter("{%s}t" % NS["m"]))
+            else:
+                val = v.text if v is not None and v.text is not None else ""
+            cells[col_index(c.get("r"))] = val.strip()
+        rows.append((int(row.get("r") or len(rows) + 1), cells))
+    return rows
 
 
 def main():
     if len(sys.argv) != 3:
         sys.exit("uso: seed-from-xlsx.py <planilha.xlsx> <saida.sql>")
-    rows = read_rows(sys.argv[1])
     header = name_col = gender_col = None
-    for i, cells in enumerate(rows):
-        inv = {v.lower(): k for k, v in cells.items() if v}
-        gk = inv.get("gênero", inv.get("genero"))
-        if "nome" in inv and gk is not None:
-            header, name_col, gender_col = i, inv["nome"], gk
+    for rows in read_rows(sys.argv[1]):
+        for i, (_, cells) in enumerate(rows):
+            inv = {v.lower(): k for k, v in cells.items() if v}
+            gk = inv.get("gênero", inv.get("genero"))
+            if "nome" in inv and gk is not None:
+                header, name_col, gender_col = i, inv["nome"], gk
+                break
+        if header is not None:
             break
     if header is None:
         sys.exit("cabecalho com Nome e Genero nao encontrado")
 
-    players, seen, no_gender, bad_gender = [], set(), 0, 0
-    for cells in rows[header + 1:]:
+    players, seen, no_gender, bad_gender, dups = [], set(), 0, 0, 0
+    for rownum, cells in rows[header + 1:]:
         name = " ".join(cells.get(name_col, "").split())
         if not name or name.lower() in LABELS:
             continue
-        g = cells.get(gender_col, "").upper()
-        if not g:
+        raw = cells.get(gender_col, "").strip().lower()
+        if not raw:
             no_gender += 1
-            print("linha com nome e sem genero (fora do SQL)", file=sys.stderr)
+            print(f"linha {rownum}: sem gênero (fora do SQL)", file=sys.stderr)
             continue
-        if g not in ("M", "F"):
+        g = GENDERS.get(raw)
+        if g is None:
             bad_gender += 1
-            print("linha com genero invalido (fora do SQL)", file=sys.stderr)
+            print(f"linha {rownum}: gênero inválido (fora do SQL)", file=sys.stderr)
             continue
         if name in seen:
+            dups += 1
             continue
         seen.add(name)
         players.append((name, g))
@@ -99,6 +108,8 @@ def main():
     print(f"Total: {len(players)}")
     print(f"Sem genero (fora do SQL): {no_gender}")
     print(f"Genero invalido (fora do SQL): {bad_gender}")
+    print(f"Nomes duplicados ignorados: {dups}")
 
 
-main()
+if __name__ == "__main__":
+    main()

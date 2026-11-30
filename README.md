@@ -25,23 +25,26 @@ O organizador monta os times, lança os placares e revela o MVP na aba Organizar
 
 ## No dia do torneio
 
-1. Abra a aba Organizar e entre com o PIN de organizador.
-2. Crie os 8 times e distribua os jogadores.
-3. Gere os jogos da 1ª fase.
-4. Em cada jogo: Começar, lance o placar e Encerrar.
-5. Quando os 28 jogos da 1ª fase estiverem encerrados, gere as chaves.
-6. Encerre as semifinais, o 3º lugar e a final.
-7. Revele o MVP do torneio.
+O PIN de organizador é o que você definiu no passo 4 de "Colocar no ar".
+
+1. No rodapé de qualquer tela, toque em Organizar (o endereço direto termina em `#/organizar`) e entre com o PIN de organizador.
+2. Na seção Times, toque em Criar time até ter 8 times. Em cada time, escolha o jogador em Adicionar jogador e toque em Adicionar.
+3. Na seção Jogos, toque em Gerar jogos da 1ª fase.
+4. Ainda em Jogos, em cada partida: toque em Começar (os campos de placar só aparecem depois disso), digite o placar e toque em Encerrar.
+5. Quando os 28 jogos da 1ª fase estiverem encerrados, abra a seção Chaves e toque em Gerar chaves.
+6. Volte a Jogos e encerre as semifinais, o 3º lugar e a final.
+7. Na seção MVP, confira o ranking e toque em Revelar para todos.
 
 ## Se der problema
 
 | Situação | O que fazer |
 |---|---|
-| Alguém esqueceu o PIN | Organizar > Jogadores > Zerar PIN |
-| Placar errado | Corrigir placar no jogo |
-| A classificação mudou depois de gerar as chaves | Refazer chaves (só funciona antes de qualquer jogo do mata-mata terminar) |
+| Alguém esqueceu o PIN | Organizar > Jogadores > Zerar PIN, ao lado do nome da pessoa |
+| Placar errado | Em Jogos, toque em Corrigir placar no jogo |
+| Aparece o aviso de que a classificação mudou depois das chaves (um placar da 1ª fase foi corrigido depois de gerar as chaves) | Em Chaves, toque em Refazer chaves. Só funciona antes de qualquer jogo da 2ª fase terminar |
 
 ## Desenvolvimento
 
 - `npm run dev` abre o app com dados de exemplo quando não há variáveis de ambiente.
 - `npm test` roda os testes.
+- Para gerar a lista de jogadores a partir da planilha: `python3 -I scripts/seed-from-xlsx.py <planilha.xlsx> supabase/seed.local.sql`.
