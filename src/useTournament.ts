@@ -1,0 +1,54 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "./api";
+import type { State } from "./types";
+
+const POLL_MS = 20_000;
+
+export function useTournament(): {
+  state: State | null;
+  crests: Record<string, string>;
+  offline: boolean;
+  refresh(): Promise<void>;
+} {
+  const [state, setState] = useState<State | null>(null);
+  const [crests, setCrests] = useState<Record<string, string>>({});
+  const [offline, setOffline] = useState(false);
+  const crestKey = useRef("");
+
+  const refresh = useCallback(async () => {
+    let next: State;
+    try {
+      next = await api.getState();
+    } catch {
+      setOffline(true);
+      return;
+    }
+    setState(next);
+    setOffline(false);
+
+    const key = next.teams.map((t) => `${t.id}:${t.crest_v}`).join("|");
+    if (key === crestKey.current) return;
+    try {
+      const rows = await api.getCrests();
+      setCrests(Object.fromEntries(rows.map((r) => [r.team_id, r.crest])));
+      crestKey.current = key;
+    } catch {
+      // Brasões são decorativos: falhar aqui não deixa o app offline; tenta de novo na próxima busca.
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => void refresh(), POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refresh]);
+
+  return { state, crests, offline, refresh };
+}

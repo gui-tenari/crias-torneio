@@ -1,0 +1,93 @@
+/*
+ * Único arquivo de cores do app. Paleta inspirada na identidade da Beach Box (lida do CSS do site
+ * beachbox.com.br): lima #A0FF0F, verde-petróleo #225657/#1C4A4B, creme #FBFAF5, quase-preto #0A1000.
+ * A parceria ainda é informal: quando houver autorização, troque nome e logo; as cores já estão aqui.
+ */
+
+/* 1. Paleta base */
+:root {
+  --lime: #a0ff0f;
+  --teal: #225657;
+  --teal-deep: #1c4a4b;
+  --cream: #fbfaf5;
+  --ink: #0a1000;
+  --peach: #ffbc7d;
+  --line: #ffffff;
+}
+
+/* 2. Tokens semânticos, modo claro */
+:root {
+  --bg: var(--cream);
+  --surface: #ffffff;
+  --surface-2: #eef1e4;
+  --text: var(--ink);
+  --text-muted: #4b5a52; /* contraste >= 4.5:1 sobre --bg e --surface */
+  --accent: var(--lime);
+  --accent-text: var(--ink); /* texto sobre --accent */
+  --accent-ink: #1c4a4b; /* TEXTO de destaque sobre fundo claro (lima não passa no contraste) */
+  --chip-sea-bg: #225657;
+  --chip-sea-fg: #ffffff;
+  --secondary: var(--teal);
+  --secondary-text: #1c4a4b;
+  --border: rgb(10 16 0 / 0.14);
+  --court-line: var(--line);
+  --focus: var(--teal);
+  --noise-opacity: 0.04;
+  color-scheme: light;
+}
+
+/* 3. Modo escuro: automático pelo sistema, ou forçado por data-theme */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0a1c1c;
+    --surface: #123333;
+    --surface-2: #1c4a4b;
+    --text: #fbfaf5;
+    --text-muted: #b8c9c2;
+    --secondary-text: #a0ff0f;
+    --accent-ink: #a0ff0f;
+    --chip-sea-bg: #a0ff0f;
+    --chip-sea-fg: #0a1000;
+    --border: rgb(251 250 245 / 0.2);
+    --focus: #a0ff0f;
+    --noise-opacity: 0.06;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0a1c1c;
+  --surface: #123333;
+  --surface-2: #1c4a4b;
+  --text: #fbfaf5;
+  --text-muted: #b8c9c2;
+  --secondary-text: #a0ff0f;
+  --accent-ink: #a0ff0f;
+  --chip-sea-bg: #a0ff0f;
+  --chip-sea-fg: #0a1000;
+  --border: rgb(251 250 245 / 0.2);
+  --focus: #a0ff0f;
+  --noise-opacity: 0.06;
+  color-scheme: dark;
+}
+
+/* 4. Estados de evento: cor + ícone + texto (nunca só cor) */
+:root {
+  --st-open-bg: #e3ffb8; --st-open-fg: #1c4a4b;
+  --st-live-bg: #ffe1e1; --st-live-fg: #a31212;
+  --st-soon-bg: #ffe9d1; --st-soon-fg: #7a3d00;
+  --st-done-bg: #e6e9e4; --st-done-fg: #4b5a52;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --st-open-bg: #2c4f12; --st-open-fg: #c9ff7a;
+    --st-live-bg: #5a1c1c; --st-live-fg: #ffb3b3;
+    --st-soon-bg: #5a3a1a; --st-soon-fg: #ffcf9e;
+    --st-done-bg: #1c3a3a; --st-done-fg: #b8c9c2;
+  }
+}
+:root[data-theme="dark"] {
+  --st-open-bg: #2c4f12; --st-open-fg: #c9ff7a;
+  --st-live-bg: #5a1c1c; --st-live-fg: #ffb3b3;
+  --st-soon-bg: #5a3a1a; --st-soon-fg: #ffcf9e;
+  --st-done-bg: #1c3a3a; --st-done-fg: #b8c9c2;
+}
