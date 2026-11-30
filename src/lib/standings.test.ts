@@ -75,6 +75,26 @@ describe("computeStandings", () => {
     expect(b.position).toBeLessThan(a.position);
   });
 
+  it("ciclo de três times empatados: ordem por nome, independente da ordem de entrada", () => {
+    const games = [
+      game("a", "b", 25, 20), // a vence b
+      game("b", "c", 25, 20), // b vence c
+      game("c", "a", 25, 20), // c vence a
+    ];
+    const names = { a: "Carla", b: "Ana", c: "Bia" };
+    const mk = (ids: string[]) => ids.map((id) => team(id, names[id as keyof typeof names]));
+    const expected = ["Ana", "Bia", "Carla"];
+    expect(computeStandings(mk(["a", "b", "c"]), games).map((r) => r.name)).toEqual(expected);
+    expect(computeStandings(mk(["c", "b", "a"]), games).map((r) => r.name)).toEqual(expected);
+  });
+
+  it("jogo encerrado com placar igual conta como disputado, sem vitória nem derrota", () => {
+    const rows = computeStandings([team("a"), team("b")], [game("a", "b", 20, 20)]);
+    for (const r of rows) {
+      expect([r.played, r.wins, r.losses, r.pointsFor, r.pointsAgainst]).toEqual([1, 0, 0, 20, 20]);
+    }
+  });
+
   it("empate total sem confronto encerrado: ordena por nome em pt-BR", () => {
     const teams = [team("1", "Zeca"), team("2", "Ágata"), team("3", "Bia")];
     const rows = computeStandings(teams, []);

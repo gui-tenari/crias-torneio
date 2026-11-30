@@ -46,19 +46,29 @@ export function computeStandings(teams: Team[], matches: Match[]): StandingsRow[
   const list = [...rows.values()];
   for (const r of list) r.pointDiff = r.pointsFor - r.pointsAgainst;
 
-  // Confronto direto só vale entre dois times; empate triplo cai no nome.
-  const headToHead = (x: string, y: string) =>
-    finished.filter((g) => g.winner === y && g.loser === x).length -
-    finished.filter((g) => g.winner === x && g.loser === y).length;
-
   list.sort(
     (x, y) =>
       y.wins - x.wins ||
       y.pointDiff - x.pointDiff ||
       y.pointsFor - x.pointsFor ||
-      headToHead(x.teamId, y.teamId) ||
       x.name.localeCompare(y.name, "pt-BR"),
   );
+
+  // Confronto direto só decide quando exatamente dois times empatam nos três critérios:
+  // com três ou mais ele pode formar ciclo (não transitivo), então vale a ordem por nome.
+  const tied = (x: StandingsRow, y: StandingsRow) =>
+    x.wins === y.wins && x.pointDiff === y.pointDiff && x.pointsFor === y.pointsFor;
+  for (let i = 0; i < list.length; ) {
+    let end = i + 1;
+    while (end < list.length && tied(list[i], list[end])) end++;
+    if (end - i === 2) {
+      const [x, y] = [list[i], list[i + 1]];
+      const xWins = finished.filter((g) => g.winner === x.teamId && g.loser === y.teamId).length;
+      const yWins = finished.filter((g) => g.winner === y.teamId && g.loser === x.teamId).length;
+      if (yWins > xWins) [list[i], list[i + 1]] = [y, x];
+    }
+    i = end;
+  }
   list.forEach((r, i) => {
     r.position = i + 1;
   });
