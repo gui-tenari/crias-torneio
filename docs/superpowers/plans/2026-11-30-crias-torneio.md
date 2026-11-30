@@ -19,7 +19,7 @@
 - Sem Supabase Auth, Storage ou Realtime. Sem e-mail.
 - PIN é texto de exatamente 4 dígitos (`^[0-9]{4}$`); zeros à esquerda valem. PIN de organizador: texto de 4 a 12 caracteres.
 - Hash: `encode(sha256(convert_to(<id ou 'admin'> || ':' || pin, 'utf8')), 'hex')`. Sem `pgcrypto` (o PGlite dos testes não precisa de extensão).
-- Erros do banco são `raise exception '<code>'` com os códigos listados na Task 2; o cliente traduz em `src/messages.ts`.
+- Contrato de erro: toda função RPC, exceto `get_state` e `get_crests`, devolve `json` no envelope `{"ok": true, "data": <valor ou null>}` ou `{"ok": false, "error": "<code>"}`, com os códigos listados na Task 2. Nenhum erro de regra usa `raise exception`, porque o raise desfaz a transação e apagaria a contagem de PINs errados. A coluna "Devolve" da Task 2 descreve o conteúdo de `data`. O cliente lança `ApiError(code)` quando `ok` é falso e traduz em `src/messages.ts`.
 - Cores e fontes: copiar `/Users/guilhermetenari/Documents/tenari/crias-do-box/src/styles/tokens.css`; fontes Anton (títulos, placar) e Poppins (texto) via Google Fonts. Logo: copiar `/Users/guilhermetenari/Desktop/volleyball-championship/src/assets/logo-crias.png` para `src/assets/`.
 - Celular primeiro: largura base 390 px, sem rolagem horizontal.
 - Vite com `base: './'` e navegação por hash (`#/jogos`, `#/tabela`, `#/times`, `#/votos`, `#/organizar`).
