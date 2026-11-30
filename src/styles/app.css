@@ -365,3 +365,10 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 .preview { display: grid; gap: 12px; margin-top: 12px; }
 .preview__group { display: grid; gap: 4px; justify-items: start; }
 .preview__group p { font-weight: 600; }
+
+.link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
+.btn-quiet {
+  display: block; margin: 0 auto; min-height: 44px; padding: 0 12px; background: none; border: 0; font: inherit;
+  font-size: 13px; font-weight: 600; color: var(--text-muted); text-decoration: underline; cursor: pointer;
+}
+.btn-quiet:disabled { opacity: 0.5; cursor: not-allowed; }

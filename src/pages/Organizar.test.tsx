@@ -100,12 +100,16 @@ describe("Organizar", () => {
 
   it("Gerar jogos com 8 times chama adminGenerateGroup com 28 pares", async () => {
     signedIn();
-    const user = mount({ ...base(), matches: [] });
+    const state8 = { ...base(), matches: [] };
+    const user = mount(state8);
     await user.click(screen.getByRole("button", { name: "Gerar jogos da 1ª fase" }));
     expect(api.adminGenerateGroup).toHaveBeenCalledTimes(1);
     const [pin, pairs] = vi.mocked(api.adminGenerateGroup).mock.calls[0];
     expect(pin).toBe(PIN);
     expect(pairs).toHaveLength(28);
+    const ids = new Set(state8.teams.map((t) => t.id));
+    expect(pairs.every(([a, b]) => a !== b && ids.has(a) && ids.has(b))).toBe(true);
+    expect(new Set(pairs.map(([a, b]) => [a, b].sort().join("|"))).size).toBe(28);
     expect(refresh).toHaveBeenCalled();
   });
 
@@ -134,6 +138,17 @@ describe("Organizar", () => {
     expect(api.adminSetMatch).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Sim, encerrar" }));
     expect(api.adminSetMatch).toHaveBeenCalledWith(PIN, live.id, "encerrado", 21, 18);
+  });
+
+  it("Voltar para agendado pede confirmação e devolve o jogo ao vivo para agendado", async () => {
+    signedIn();
+    const state = base();
+    const live = state.matches.find((m) => m.status === "ao_vivo")!;
+    const user = mount(state);
+    await user.click(screen.getByRole("button", { name: /^Voltar para agendado/ }));
+    expect(api.adminSetMatch).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sim, voltar para agendado" }));
+    expect(api.adminSetMatch).toHaveBeenCalledWith(PIN, live.id, "agendado", null, null);
   });
 
   it("encerrar com placar vazio mostra a mensagem de placar obrigatório", async () => {
@@ -176,6 +191,7 @@ describe("Organizar", () => {
     const user = mount(state);
     await user.click(screen.getByRole("tab", { name: "Chaves" }));
     expect(screen.getByText("A classificação mudou depois das chaves")).toBeTruthy();
+    expect(screen.getByText(/Veja a aba/)).toBeTruthy();
     const redo = screen.getByRole("button", { name: "Refazer chaves" }) as HTMLButtonElement;
     expect(redo.disabled).toBe(false);
     await user.click(redo);

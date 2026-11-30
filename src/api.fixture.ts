@@ -261,6 +261,7 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
     async adminAddPlayer(pin, name, gender) {
       admin(pin);
       if (!name.trim()) throw new ApiError("name_required");
+      if (gender !== "F" && gender !== "M") throw new ApiError("invalid_input");
       const p: Player = { id: `p${++w.seq}x`, name: name.trim(), gender, team_id: null, registered: false };
       w.players.push(p);
       return p.id;
@@ -283,6 +284,13 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
       admin(pin);
       if (w.teams.length !== 8) throw new ApiError("need_8_teams");
       if (w.matches.some((m) => m.phase === "grupo")) throw new ApiError("group_exists");
+      // Espelha o servidor: exatamente 28 pares distintos (sem ordem) de dois times diferentes e existentes.
+      const known = new Set(w.teams.map((t) => t.id));
+      const valid =
+        Array.isArray(pairs) &&
+        pairs.length === 28 &&
+        pairs.every((p) => Array.isArray(p) && p.length === 2 && p[0] !== p[1] && known.has(p[0]) && known.has(p[1]));
+      if (!valid || new Set(pairs.map(([a, b]) => [a, b].sort().join("|"))).size !== 28) throw new ApiError("invalid_input");
       pairs.forEach(([a, b], i) => {
         w.matches.push({
           id: `m${++w.seq}g`, phase: "grupo", stage: "grupo", seq: i + 1,
@@ -299,8 +307,9 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
     },
     async adminSetMatch(pin, matchId, status: Status, scoreA, scoreB) {
       admin(pin);
+      if (!["agendado", "ao_vivo", "encerrado"].includes(status)) throw new ApiError("invalid_input");
       const m = match(matchId);
-      if (!m) throw new ApiError("not_found");
+      if (!m) throw new ApiError("invalid_input");
       if (status !== "agendado" && (m.team_a == null || m.team_b == null)) throw new ApiError("teams_missing");
       if (status === "encerrado") {
         if (scoreA == null || scoreB == null) throw new ApiError("score_required");
@@ -313,6 +322,7 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
     },
     async adminMoveMatch(pin, matchId, dir) {
       admin(pin);
+      if (dir !== -1 && dir !== 1) throw new ApiError("invalid_input");
       const m = match(matchId);
       const neighbor = m && w.matches.find((x) => x.seq === m.seq + dir);
       // Ouro e prata trocam entre si (a ordem da 2ª fase é uma fila só); 1ª fase e 2ª fase não se misturam.
@@ -327,6 +337,11 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
       const group = w.matches.filter((m) => m.phase === "grupo");
       if (group.length !== 28 || group.some((m) => m.status !== "encerrado")) throw new ApiError("group_not_finished");
       if (w.matches.some((m) => m.phase !== "grupo")) throw new ApiError("bracket_exists");
+      const ids = [...ouro, ...prata];
+      const known = new Set(w.teams.map((t) => t.id));
+      if (ouro.length !== 4 || prata.length !== 4 || new Set(ids).size !== 8 || !ids.every((id) => known.has(id))) {
+        throw new ApiError("invalid_input");
+      }
       const mk = (phase: "ouro" | "prata", stage: Match["stage"], a: string | null, b: string | null): Match => ({
         id: `m${++w.seq}b`, phase, stage, seq: 0, team_a: a, team_b: b, score_a: null, score_b: null, status: "agendado",
       });

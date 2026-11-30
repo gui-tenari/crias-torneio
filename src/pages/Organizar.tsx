@@ -7,6 +7,8 @@ import { PlayersAdmin } from "../components/admin/PlayersAdmin";
 import { TeamsAdmin } from "../components/admin/TeamsAdmin";
 import { useAdminRunner } from "../components/admin/useAdminRunner";
 import { ApiError } from "../apiTypes";
+import { bracketIsStale } from "../lib/bracket";
+import { computeStandings } from "../lib/standings";
 import { messageFor } from "../messages";
 import type { State } from "../types";
 
@@ -110,6 +112,7 @@ function PinEntry({ onEnter, notice }: { onEnter(pin: string): void; notice?: st
 function Area({ state, crests, refresh, pin, onSignOut, onAuthLost }: Props & { pin: string; onSignOut(): void; onAuthLost(): void }) {
   const [tab, setTab] = useState<Tab>("jogos");
   const admin = useAdminRunner(pin, onAuthLost, refresh);
+  const stale = bracketIsStale(computeStandings(state.teams, state.matches), state.matches);
 
   return (
     <div className="page">
@@ -117,6 +120,12 @@ function Area({ state, crests, refresh, pin, onSignOut, onAuthLost }: Props & { 
         <h2 className="section-title">Organizar</h2>
         <button type="button" className="btn btn--ghost" onClick={onSignOut}>Sair</button>
       </div>
+      {stale && (
+        <p className="form-error" role="alert">
+          A classificação mudou depois das chaves. Veja a aba{" "}
+          <button type="button" className="link" onClick={() => setTab("chaves")}>Chaves</button>.
+        </p>
+      )}
       <div className="subtabs" role="tablist" aria-label="Seções do organizador">
         {TABS.map((t) => (
           <button

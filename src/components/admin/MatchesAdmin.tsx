@@ -84,6 +84,7 @@ function MatchItem({ match: m, index, list, state, crests, admin }: ItemProps) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{ a: number; b: number } | null>(null);
+  const [reverting, setReverting] = useState(false);
 
   useEffect(() => {
     setA(str(m.score_a));
@@ -160,6 +161,9 @@ function MatchItem({ match: m, index, list, state, crests, admin }: ItemProps) {
           <button type="button" className="btn btn--primary btn--block" disabled={admin.busy} onClick={review}>
             Encerrar<span className="sr-only"> jogo {m.seq}</span>
           </button>
+          <button type="button" className="btn-quiet" disabled={admin.busy} onClick={() => setReverting(true)}>
+            Voltar para agendado<span className="sr-only"> o jogo {m.seq}</span>
+          </button>
         </>
       )}
 
@@ -192,6 +196,18 @@ function MatchItem({ match: m, index, list, state, crests, admin }: ItemProps) {
       )}
 
       {error && <p className="form-error" role="alert">{error}</p>}
+
+      {reverting && (
+        <ConfirmSheet
+          title={`Jogo ${m.seq}`}
+          confirmLabel="Sim, voltar para agendado"
+          busy={admin.busy}
+          onClose={() => setReverting(false)}
+          onConfirm={() => admin.run((pin) => api.adminSetMatch(pin, m.id, "agendado", null, null))}
+        >
+          <p>{nameA} x {nameB} sai do ar e o placar parcial é apagado. Voltar para agendado?</p>
+        </ConfirmSheet>
+      )}
 
       {confirming && (
         <ConfirmSheet
