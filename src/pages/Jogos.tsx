@@ -12,7 +12,7 @@ export function Jogos({ state, crests, offline, renderFooter }: PageProps & { re
 
   const card = (m: (typeof live)[number], featured = false) => (
     <MatchCard key={m.id} match={m} state={state} crests={crests} featured={featured}>
-      {renderFooter?.(m.id)}
+      {m.status === "encerrado" && renderFooter?.(m.id)}
     </MatchCard>
   );
 

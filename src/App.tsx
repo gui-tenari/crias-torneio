@@ -1,23 +1,51 @@
+import { useState } from "react";
 import { Header } from "./components/Header";
+import { LoginSheet } from "./components/LoginSheet";
 import { TabBar } from "./components/TabBar";
+import { VoteSheet } from "./components/VoteSheet";
 import { EmBreve } from "./pages/EmBreve";
 import { Jogos } from "./pages/Jogos";
+import { MeusVotos } from "./pages/MeusVotos";
 import { Tabela } from "./pages/Tabela";
 import { Times } from "./pages/Times";
+import { useSession } from "./session";
+import { useMyVotes } from "./useMyVotes";
 import { useRoute } from "./useRoute";
 import { useTournament } from "./useTournament";
 
+type Flow = { kind: "login" | "vote"; matchId: string };
+
 export default function App() {
   const route = useRoute();
-  const { state, crests, offline } = useTournament();
+  const { state, crests, offline, refresh } = useTournament();
+  const session = useSession(state?.players ?? []);
+  const myVotes = useMyVotes(session.player, session.pin, session.signOut);
+  const [flow, setFlow] = useState<Flow | null>(null);
+
+  const votedIds = new Set((myVotes.votes ?? []).map((v) => v.match_id));
+  const footer = (matchId: string) =>
+    votedIds.has(matchId) ? (
+      <p className="voted">Você já votou neste jogo</p>
+    ) : (
+      <button type="button" className="btn btn--primary" onClick={() => setFlow({ kind: session.player ? "vote" : "login", matchId })}>
+        Votar
+      </button>
+    );
 
   let page;
-  if (route === "votos") page = <EmBreve title="Meus votos" />;
-  else if (route === "organizar") page = <EmBreve title="Organizar" />;
-  else if (!state) page = <p className="empty page">Carregando…</p>;
+  if (route === "organizar") page = <EmBreve title="Organizar" />;
+  else if (!state) {
+    page = offline ? (
+      <p className="notice" role="status">Sem conexão. Tentando de novo…</p>
+    ) : (
+      <p className="empty page">Carregando…</p>
+    );
+  } else if (route === "votos") page = <MeusVotos state={state} crests={crests} session={session} refresh={refresh} />;
   else if (route === "tabela") page = <Tabela state={state} crests={crests} offline={offline} />;
   else if (route === "times") page = <Times state={state} crests={crests} offline={offline} />;
-  else page = <Jogos state={state} crests={crests} offline={offline} />;
+  else page = <Jogos state={state} crests={crests} offline={offline} renderFooter={footer} />;
+
+  const voteMatch = state && flow ? state.matches.find((m) => m.id === flow.matchId) : undefined;
 
   return (
     <div className="app">
@@ -29,6 +57,37 @@ export default function App() {
         </footer>
       </main>
       <TabBar route={route} />
+      {state && flow?.kind === "login" && !session.player && (
+        <LoginSheet
+          players={state.players}
+          teams={state.teams}
+          onClose={() => setFlow(null)}
+          onSignedIn={(id, pin) => {
+            session.signIn(id, pin);
+            setFlow({ kind: "vote", matchId: flow.matchId });
+            void refresh();
+          }}
+        />
+      )}
+      {state && voteMatch && session.player && session.pin && flow?.kind !== "login" && (
+        <VoteSheet
+          match={voteMatch}
+          state={state}
+          crests={crests}
+          player={session.player}
+          pin={session.pin}
+          onClose={() => setFlow(null)}
+          onVoted={() => {
+            setFlow(null);
+            myVotes.reload();
+            void refresh();
+          }}
+          onAuthFail={() => {
+            session.signOut();
+            setFlow({ kind: "login", matchId: voteMatch.id });
+          }}
+        />
+      )}
     </div>
   );
 }

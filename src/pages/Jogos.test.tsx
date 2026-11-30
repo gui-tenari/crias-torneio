@@ -56,4 +56,9 @@ describe("Jogos", () => {
     render(<Jogos state={state()} crests={{}} offline={false} />);
     expect(section("Encerrados").getAllByText("MVP F").length).toBeGreaterThan(0);
   });
+
+  it("renderFooter só aparece nos cards de jogos encerrados", () => {
+    render(<Jogos state={state()} crests={{}} offline={false} renderFooter={() => <button>Votar</button>} />);
+    expect(screen.getAllByRole("button", { name: "Votar" })).toHaveLength(10);
+  });
 });
