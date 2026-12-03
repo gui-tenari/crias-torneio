@@ -385,6 +385,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 /* Placar ao vivo */
 .crest--xl { width: 96px; height: 96px; font-size: 34px; }
 .live {
+  position: relative; overflow: hidden;
   background: var(--teal-deep); color: var(--cream); border-radius: var(--radius); padding: 16px 12px 20px;
   background-image: radial-gradient(circle at 100% 0, rgb(160 255 15 / 0.18), transparent 55%);
 }
@@ -403,3 +404,37 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 .result { flex: none; font-weight: 700; font-size: 13px; padding: 4px 10px; border-radius: 999px; }
 .result--win { background: var(--gold-bg); color: var(--gold-ink); }
 .result--loss { background: var(--silver-bg); color: var(--silver-ink); }
+
+/* Reações do ao vivo */
+.floats { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.float { position: absolute; bottom: 120px; animation: float-up 2.6s ease-out forwards; }
+.float--emoji { font-size: 40px; line-height: 1; }
+.float--comment {
+  left: 4%; max-width: 92%; padding: 6px 12px; border-radius: 14px; font-size: 15px; line-height: 1.3;
+  background: rgb(0 0 0 / 0.55); color: #fff; overflow-wrap: anywhere; animation-duration: 6s;
+}
+.float--comment b { color: #c9ff7a; }
+@keyframes float-up {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  12% { transform: translateY(-30px) scale(1); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translateY(-340px) scale(1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .float { animation-name: float-fade; }
+  @keyframes float-fade { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
+}
+.react { position: relative; display: grid; gap: 10px; margin-top: 16px; }
+.react__emojis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.react__btn {
+  min-height: 52px; font-size: 26px; line-height: 1; border-radius: 14px; cursor: pointer;
+  border: 1px solid rgb(255 255 255 / 0.18); background: rgb(255 255 255 / 0.08); transition: transform 0.08s;
+}
+.react__btn:active { transform: scale(0.88); }
+.react__form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.react__input {
+  min-height: 48px; padding: 0 14px; border-radius: 12px; font: inherit; color: #fff;
+  border: 1px solid rgb(255 255 255 / 0.25); background: rgb(0 0 0 / 0.25);
+}
+.react__input::placeholder { color: #b8c9c2; }
+.react__hint { text-align: center; font-size: 13px; color: #b8c9c2; }

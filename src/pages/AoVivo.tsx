@@ -1,4 +1,6 @@
 import { Crest } from "../components/Crest";
+import { LiveReactions } from "../components/LiveReactions";
+import type { JoinLive } from "../live";
 import { MatchCard } from "../components/MatchCard";
 import { OfflineNotice } from "../components/OfflineNotice";
 import type { Match, State } from "../types";
@@ -15,7 +17,7 @@ function label(m: Match, state: State): string {
 }
 
 // Placar grande do jogo em andamento, para acompanhar pelo celular ou deixar aberto numa tela.
-export function AoVivo({ state, crests, offline }: PageProps) {
+export function AoVivo({ state, crests, offline, playerName = null, join }: PageProps & { playerName?: string | null; join?: JoinLive }) {
   const bySeq = [...state.matches].sort((a, b) => a.seq - b.seq);
   const live = bySeq.filter((m) => m.status === "ao_vivo");
   const next = bySeq.find((m) => m.status === "agendado");
@@ -48,6 +50,7 @@ export function AoVivo({ state, crests, offline }: PageProps) {
             {side(m.team_b, m.score_b)}
           </div>
           <p className="live__hint">O placar atualiza sozinho</p>
+          <LiveReactions matchId={m.id} playerName={playerName} join={join} />
         </article>
       ))}
       {next && (
