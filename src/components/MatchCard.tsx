@@ -26,7 +26,8 @@ export function MatchCard({ match: m, state, crests, featured = false, children 
   const names = new Map(state.players.map((p) => [p.id, p.name]));
   const showScore = m.status !== "agendado" && m.score_a != null && m.score_b != null;
   const stage = STAGE_LABEL[m.stage];
-  const phase = PHASE_LABEL[m.phase];
+  const grp = m.phase === "grupo" ? teamOf(m.team_a)?.grp : null;
+  const phase = grp ? `Grupo ${grp}` : PHASE_LABEL[m.phase];
 
   let mvpLine: ReactNode = null;
   if (m.status === "encerrado") {

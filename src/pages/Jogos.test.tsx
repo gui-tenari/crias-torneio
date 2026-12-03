@@ -20,7 +20,7 @@ describe("Jogos", () => {
       .map((el) => Number(el.textContent!.replace("Jogo ", "")));
     expect(nums[0]).toBe(12);
     expect(nums).toEqual([...nums].sort((a, b) => a - b));
-    expect(nums).toHaveLength(17);
+    expect(nums).toHaveLength(1);
   });
 
   it("mostra os encerrados do mais recente para o mais antigo", () => {

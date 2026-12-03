@@ -1,4 +1,4 @@
-import type { Match, Team } from "../types";
+import type { Grp, Match, Team } from "../types";
 
 export type StandingsRow = {
   position: number;
@@ -73,4 +73,12 @@ export function computeStandings(teams: Team[], matches: Match[]): StandingsRow[
     r.position = i + 1;
   });
   return list;
+}
+
+export type GroupStandings = Record<Grp, StandingsRow[]>;
+
+// Os jogos da 1ª fase são sempre dentro do grupo, então basta filtrar os times.
+export function groupStandings(teams: Team[], matches: Match[]): GroupStandings {
+  const of = (g: Grp) => computeStandings(teams.filter((t) => t.grp === g), matches);
+  return { A: of("A"), B: of("B") };
 }

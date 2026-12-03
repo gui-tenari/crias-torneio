@@ -3,7 +3,7 @@ import { fixtureApi } from "./api.fixture";
 import { ApiError, type Api } from "./apiTypes";
 
 export { ApiError } from "./apiTypes";
-export type { Api, CrestRow, MvpRowApi } from "./apiTypes";
+export type { Api, CrestRow, GroupDraw, MvpRowApi } from "./apiTypes";
 
 type Envelope<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -44,7 +44,7 @@ function createSupabaseApi(url: string, key: string): Api {
     adminAddPlayer: (a, name, gender) => call("admin_add_player", { p_admin: a, p_name: name, p_gender: gender }),
     adminSetPlayerTeam: (a, player, team) => call("admin_set_player_team", { p_admin: a, p_player: player, p_team: team }),
     adminResetPlayer: (a, player) => call("admin_reset_player", { p_admin: a, p_player: player }),
-    adminGenerateGroup: (a, pairs) => call("admin_generate_group", { p_admin: a, p_pairs: pairs }),
+    adminGenerateGroup: (a, draw) => call("admin_generate_group", { p_admin: a, p_pairs: draw }),
     adminResetGroup: (a) => call("admin_reset_group", { p_admin: a }),
     adminSetMatch: (a, match, status, scoreA, scoreB) =>
       call("admin_set_match", { p_admin: a, p_match: match, p_status: status, p_score_a: scoreA, p_score_b: scoreB }),

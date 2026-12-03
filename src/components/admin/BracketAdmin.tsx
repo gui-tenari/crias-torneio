@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../../api";
-import { bracketIsStale, groupFinished, seedBracket } from "../../lib/bracket";
-import { computeStandings } from "../../lib/standings";
+import { GROUP_MATCHES, bracketIsStale, groupFinished, seedBracket } from "../../lib/bracket";
+import { groupStandings } from "../../lib/standings";
 import type { State } from "../../types";
 import { ConfirmSheet } from "./ConfirmSheet";
 import type { AdminRunner } from "./useAdminRunner";
@@ -11,7 +11,7 @@ type Props = { state: State; admin: AdminRunner };
 export function BracketAdmin({ state, admin }: Props) {
   const [asking, setAsking] = useState<"generate" | "redo" | null>(null);
 
-  const rows = computeStandings(state.teams, state.matches);
+  const rows = groupStandings(state.teams, state.matches);
   const seeds = seedBracket(rows);
   const playoff = state.matches.filter((m) => m.phase !== "grupo");
   const hasBracket = playoff.length > 0;
@@ -27,8 +27,12 @@ export function BracketAdmin({ state, admin }: Props) {
         return (
           <div key={phase} className="preview__group">
             <span className={`badge badge--${phase}`}>{phase === "ouro" ? "Ouro" : "Prata"}</span>
-            <p>{name(s[0])} x {name(s[3])}</p>
-            <p>{name(s[1])} x {name(s[2])}</p>
+            {s.length === 4 && (
+              <>
+                <p>{name(s[0])} x {name(s[3])}</p>
+                <p>{name(s[1])} x {name(s[2])}</p>
+              </>
+            )}
           </div>
         );
       })}
@@ -39,13 +43,13 @@ export function BracketAdmin({ state, admin }: Props) {
     <div className="stack">
       {!hasBracket && !groupFinished(state.matches) && (
         <p className="notice" role="status">
-          As chaves ficam disponíveis quando os 28 jogos da 1ª fase terminarem ({finishedCount} de 28).
+          As chaves ficam disponíveis quando os {GROUP_MATCHES} jogos da 1ª fase terminarem ({finishedCount} de {GROUP_MATCHES}).
         </p>
       )}
 
       {!hasBracket && groupFinished(state.matches) && (
         <>
-          <p>A 1ª fase terminou. Confira as chaves antes de gerar.</p>
+          <p>A 1ª fase terminou. Ouro: 1º e 2º de cada grupo. Prata: 3º e 4º. Confira as chaves antes de gerar.</p>
           <button type="button" className="btn btn--primary btn--block" disabled={admin.busy} onClick={() => setAsking("generate")}>
             Gerar chaves
           </button>

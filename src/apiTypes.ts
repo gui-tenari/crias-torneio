@@ -9,6 +9,8 @@ export class ApiError extends Error {
   }
 }
 
+/** Sorteio da 1ª fase: os 4 times de cada grupo e a fila de jogos (todos contra todos dentro do grupo). */
+export type GroupDraw = { a: string[]; b: string[]; pairs: [string, string][] };
 export type CrestRow = { team_id: string; crest: string };
 export type MvpRowApi = { player_id: string; votes: number };
 
@@ -27,7 +29,7 @@ export interface Api {
   adminAddPlayer(adminPin: string, name: string, gender: Gender): Promise<string>;
   adminSetPlayerTeam(adminPin: string, playerId: string, teamId: string | null): Promise<void>;
   adminResetPlayer(adminPin: string, playerId: string): Promise<void>;
-  adminGenerateGroup(adminPin: string, pairs: [string, string][]): Promise<void>;
+  adminGenerateGroup(adminPin: string, draw: GroupDraw): Promise<void>;
   adminResetGroup(adminPin: string): Promise<void>;
   adminSetMatch(adminPin: string, matchId: string, status: Status, scoreA: number | null, scoreB: number | null): Promise<void>;
   adminMoveMatch(adminPin: string, matchId: string, dir: -1 | 1): Promise<void>;

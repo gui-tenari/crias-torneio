@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { admin, allPairs, freshDb, matchesBySeq, register, rpc, schemaSql, seedTeams, type Envelope } from "./helpers";
+import { admin, groupDraw, freshDb, matchesBySeq, register, rpc, schemaSql, seedTeams, type Envelope } from "./helpers";
 
 describe("privilégios como no Supabase", () => {
   it("anon não executa helpers internos", async () => {
@@ -33,7 +33,7 @@ describe("schema.sql é re-executável", () => {
     const { teams, players } = await seedTeams(db);
     const voter = players[2][0];
     await register(db, voter, "1234");
-    await admin(db, "admin_generate_group", { p_pairs: JSON.stringify(allPairs(teams)) });
+    await admin(db, "admin_generate_group", { p_pairs: JSON.stringify(groupDraw(teams)) });
     const m = (await matchesBySeq(db))[0];
     await admin(db, "admin_set_match", { p_match: m.id, p_status: "encerrado", p_score_a: 21, p_score_b: 10 });
     const v = await rpc<Envelope>(db, "cast_vote", {
@@ -47,7 +47,8 @@ describe("schema.sql é re-executável", () => {
     expect(s.teams).toHaveLength(8);
     expect(s.players).toHaveLength(32);
     expect(s.players.find((p: any) => p.id === voter).registered).toBe(true);
-    expect(s.matches).toHaveLength(28);
+    expect(s.matches).toHaveLength(12);
+    expect(s.teams.filter((t: any) => t.grp === "A")).toHaveLength(4);
     expect(s.matches.find((x: any) => x.id === m.id).status).toBe("encerrado");
     expect(s.tallies).toHaveLength(2);
     expect(await rpc(db, "login", { p_player: voter, p_pin: "1234" })).toEqual({ ok: true, data: null });

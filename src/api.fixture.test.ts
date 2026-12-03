@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { buildFixtureWorld, createFixtureApi } from "./api.fixture";
 import { ApiError } from "./apiTypes";
-import { buildQueue } from "./lib/queue";
+import { buildGroupQueue } from "./lib/queue";
 
 const PIN = "organiza9999";
 const setup = () => {
   const world = buildFixtureWorld();
   world.matches = [];
   return { api: createFixtureApi(world), ids: world.teams.map((t) => t.id) };
+};
+const drawOf = (ids: string[]) => {
+  const a = ids.slice(0, 4);
+  const b = ids.slice(4, 8);
+  return { a, b, pairs: buildGroupQueue(a, b) };
 };
 const code = async (p: Promise<unknown>) => {
   try {
@@ -21,21 +26,30 @@ const code = async (p: Promise<unknown>) => {
 describe("fixture mirrors server input validation", () => {
   it("adminGenerateGroup aceita buildQueue e recusa pares inválidos com invalid_input", async () => {
     const { api, ids } = setup();
-    const queue = buildQueue(ids);
-    expect(queue).toHaveLength(28);
-    expect(new Set(queue.map(([a, b]) => [a, b].sort().join("|"))).size).toBe(28);
-    expect(await code(api.adminGenerateGroup(PIN, queue.slice(0, 27)))).toBe("invalid_input");
-    expect(await code(api.adminGenerateGroup(PIN, [...queue.slice(0, 27), queue[0]]))).toBe("invalid_input");
-    const reversedDup = [...queue.slice(0, 27), [queue[0][1], queue[0][0]]] as [string, string][];
-    expect(await code(api.adminGenerateGroup(PIN, reversedDup))).toBe("invalid_input");
-    expect(await code(api.adminGenerateGroup(PIN, [...queue.slice(0, 27), [ids[0], ids[0]]]))).toBe("invalid_input");
-    expect(await code(api.adminGenerateGroup(PIN, [...queue.slice(0, 27), [ids[0], "nao-existe"]]))).toBe("invalid_input");
-    expect(await code(api.adminGenerateGroup(PIN, queue))).toBe("ok");
+    const draw = drawOf(ids);
+    const { a, b, pairs: queue } = draw;
+    const gen = (pairs: [string, string][], ga = a, gb = b) => code(api.adminGenerateGroup(PIN, { a: ga, b: gb, pairs }));
+    expect(queue).toHaveLength(12);
+    expect(new Set(queue.map(([x, y]) => [x, y].sort().join("|"))).size).toBe(12);
+    expect(await gen(queue.slice(0, 11))).toBe("invalid_input");
+    expect(await gen([...queue.slice(0, 11), queue[0]])).toBe("invalid_input");
+    expect(await gen([...queue.slice(0, 11), [queue[0][1], queue[0][0]]])).toBe("invalid_input");
+    expect(await gen([...queue.slice(0, 11), [ids[0], ids[0]]])).toBe("invalid_input");
+    expect(await gen([...queue.slice(0, 11), [ids[0], "nao-existe"]])).toBe("invalid_input");
+    expect(await gen([...queue.slice(0, 11), [ids[0], ids[4]]])).toBe("invalid_input");
+    expect(await gen(queue, ids.slice(0, 5), ids.slice(5))).toBe("invalid_input");
+    expect(await gen(queue, a, [ids[0], ...ids.slice(5)])).toBe("invalid_input");
+    expect(await code(api.adminGenerateGroup(PIN, queue as never))).toBe("invalid_input");
+    expect((await api.getState()).matches).toHaveLength(0);
+    expect(await code(api.adminGenerateGroup(PIN, draw))).toBe("ok");
+    const state = await api.getState();
+    expect(state.matches).toHaveLength(12);
+    expect(state.teams.filter((t) => t.grp === "A").map((t) => t.id).sort()).toEqual([...a].sort());
   });
 
   it("adminSetMatch: partida desconhecida ou status fora dos três valores é invalid_input", async () => {
     const { api, ids } = setup();
-    await api.adminGenerateGroup(PIN, buildQueue(ids));
+    await api.adminGenerateGroup(PIN, drawOf(ids));
     const id = (await api.getState()).matches[0].id;
     expect(await code(api.adminSetMatch(PIN, "nao-existe", "ao_vivo", null, null))).toBe("invalid_input");
     expect(await code(api.adminSetMatch(PIN, id, "pausado" as never, null, null))).toBe("invalid_input");
@@ -44,7 +58,7 @@ describe("fixture mirrors server input validation", () => {
 
   it("adminMoveMatch: dir diferente de -1/1 é invalid_input", async () => {
     const { api, ids } = setup();
-    await api.adminGenerateGroup(PIN, buildQueue(ids));
+    await api.adminGenerateGroup(PIN, drawOf(ids));
     const id = (await api.getState()).matches[1].id;
     expect(await code(api.adminMoveMatch(PIN, id, 2 as never))).toBe("invalid_input");
     expect(await code(api.adminMoveMatch(PIN, id, 1))).toBe("ok");

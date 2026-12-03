@@ -9,7 +9,7 @@ import { useAdminRunner } from "../components/admin/useAdminRunner";
 import { ApiError } from "../apiTypes";
 import { OfflineNotice } from "../components/OfflineNotice";
 import { bracketIsStale } from "../lib/bracket";
-import { computeStandings } from "../lib/standings";
+import { groupStandings } from "../lib/standings";
 import { messageFor } from "../messages";
 import type { State } from "../types";
 
@@ -115,7 +115,7 @@ function PinEntry({ onEnter, notice, offline }: { onEnter(pin: string): void; no
 function Area({ state, offline = false, crests, refresh, pin, onSignOut, onAuthLost }: Props & { pin: string; onSignOut(): void; onAuthLost(): void }) {
   const [tab, setTab] = useState<Tab>("jogos");
   const admin = useAdminRunner(pin, onAuthLost, refresh);
-  const stale = bracketIsStale(computeStandings(state.teams, state.matches), state.matches);
+  const stale = bracketIsStale(groupStandings(state.teams, state.matches), state.matches);
 
   return (
     <div className="page">

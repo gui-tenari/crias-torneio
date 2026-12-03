@@ -11,7 +11,7 @@ vi.mock("../api", async () => {
 });
 import { api } from "../api";
 import { bracketIsStale, seedBracket } from "../lib/bracket";
-import { computeStandings } from "../lib/standings";
+import { groupStandings } from "../lib/standings";
 import type { State } from "../types";
 import { Organizar } from "./Organizar";
 
@@ -33,19 +33,19 @@ describe("Organizar com a fixture", () => {
       await api.adminSetMatch(PIN, m.id, "encerrado", 21, 8 + ((m.seq * 5) % 12));
     }
     state = await api.getState();
-    const seeds = seedBracket(computeStandings(state.teams, state.matches));
+    const seeds = seedBracket(groupStandings(state.teams, state.matches));
     await api.adminGenerateBracket(PIN, seeds.ouro, seeds.prata);
     state = await api.getState();
-    expect(bracketIsStale(computeStandings(state.teams, state.matches), state.matches)).toBe(false);
+    expect(bracketIsStale(groupStandings(state.teams, state.matches), state.matches)).toBe(false);
 
-    // Procura uma correção que troque o 4º com o 5º colocado.
-    const rows = computeStandings(state.teams, state.matches);
-    const border = new Set([rows[3].teamId, rows[4].teamId]);
+    // Procura uma correção que troque o 2º com o 3º colocado do Grupo A (um sai da Ouro, o outro entra).
+    const rows = groupStandings(state.teams, state.matches).A;
+    const border = new Set([rows[1].teamId, rows[2].teamId]);
     let fix: { id: string; seq: number; a: number; b: number } | null = null;
     for (const m of state.matches.filter((x) => x.phase === "grupo" && (border.has(x.team_a!) || border.has(x.team_b!)))) {
       for (const [a, b] of [[21, 0], [0, 21]]) {
         const next = state.matches.map((x) => (x.id === m.id ? { ...x, score_a: a, score_b: b } : x));
-        if (!fix && bracketIsStale(computeStandings(state.teams, next), state.matches)) fix = { id: m.id, seq: m.seq, a, b };
+        if (!fix && bracketIsStale(groupStandings(state.teams, next), state.matches)) fix = { id: m.id, seq: m.seq, a, b };
       }
     }
     expect(fix).not.toBeNull();

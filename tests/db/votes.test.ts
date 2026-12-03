@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { admin, allPairs, freshDb, matchesBySeq, register, rpc, seedTeams, type Envelope } from "./helpers";
+import { admin, groupDraw, freshDb, matchesBySeq, register, rpc, seedTeams, type Envelope } from "./helpers";
 
 let db: PGlite;
 let teams: string[];
@@ -15,7 +15,7 @@ afterEach(async () => {
 beforeEach(async () => {
   db = await freshDb();
   ({ teams, players } = await seedTeams(db));
-  await admin(db, "admin_generate_group", { p_pairs: JSON.stringify(allPairs(teams)) });
+  await admin(db, "admin_generate_group", { p_pairs: JSON.stringify(groupDraw(teams)) });
   m = (await matchesBySeq(db))[0];
   voter = players[2][0];
   await register(db, voter, "1234");

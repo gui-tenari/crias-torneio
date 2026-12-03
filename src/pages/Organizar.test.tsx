@@ -17,7 +17,7 @@ vi.mock("../api", () => ({
 import { api } from "../api";
 import { ApiError } from "../apiTypes";
 import { seedBracket } from "../lib/bracket";
-import { computeStandings } from "../lib/standings";
+import { groupStandings } from "../lib/standings";
 import type { Match, State } from "../types";
 import { Organizar } from "./Organizar";
 
@@ -98,19 +98,46 @@ describe("Organizar", () => {
     expect((screen.getByRole("button", { name: "Gerar jogos da 1ª fase" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("Gerar jogos com 8 times chama adminGenerateGroup com 28 pares", async () => {
+  const undrawn = (): State => {
+    const s = base();
+    return { ...s, matches: [], teams: s.teams.map((t) => ({ ...t, grp: null })) };
+  };
+
+  it("Gerar jogos só libera com 4 times em cada grupo e envia os grupos marcados à mão", async () => {
     signedIn();
-    const state8 = { ...base(), matches: [] };
+    const state8 = undrawn();
     const user = mount(state8);
-    await user.click(screen.getByRole("button", { name: "Gerar jogos da 1ª fase" }));
+    const generate = screen.getByRole("button", { name: "Gerar jogos da 1ª fase" }) as HTMLButtonElement;
+    expect(generate.disabled).toBe(true);
+    // Os 4 últimos no A e os 4 primeiros no B, para não coincidir com nenhuma ordem padrão.
+    for (const [i, t] of state8.teams.entries()) {
+      await user.click(screen.getByRole("button", { name: `${t.name} no Grupo ${i < 4 ? "B" : "A"}` }));
+      expect(generate.disabled).toBe(i < 7);
+    }
+    expect(screen.getByText("Grupo A: 4 de 4 · Grupo B: 4 de 4")).toBeTruthy();
+    await user.click(generate);
     expect(api.adminGenerateGroup).toHaveBeenCalledTimes(1);
-    const [pin, pairs] = vi.mocked(api.adminGenerateGroup).mock.calls[0];
+    const [pin, draw] = vi.mocked(api.adminGenerateGroup).mock.calls[0];
     expect(pin).toBe(PIN);
-    expect(pairs).toHaveLength(28);
-    const ids = new Set(state8.teams.map((t) => t.id));
-    expect(pairs.every(([a, b]) => a !== b && ids.has(a) && ids.has(b))).toBe(true);
-    expect(new Set(pairs.map(([a, b]) => [a, b].sort().join("|"))).size).toBe(28);
+    const ids = state8.teams.map((t) => t.id);
+    expect(draw.a).toEqual(ids.slice(4));
+    expect(draw.b).toEqual(ids.slice(0, 4));
+    expect(draw.pairs).toHaveLength(12);
+    expect(new Set(draw.pairs.map(([a, b]) => [a, b].sort().join("|"))).size).toBe(12);
+    expect(draw.pairs.every(([a, b]) => draw.a.includes(a) === draw.a.includes(b))).toBe(true);
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("Sortear grupos distribui os 8 times em 4 e 4 e libera Gerar jogos", async () => {
+    signedIn();
+    const state8 = undrawn();
+    const user = mount(state8);
+    await user.click(screen.getByRole("button", { name: "Sortear grupos" }));
+    expect(screen.getByText("Grupo A: 4 de 4 · Grupo B: 4 de 4")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Gerar jogos da 1ª fase" }));
+    const [, draw] = vi.mocked(api.adminGenerateGroup).mock.calls[0];
+    expect(new Set([...draw.a, ...draw.b])).toEqual(new Set(state8.teams.map((t) => t.id)));
+    expect([draw.a.length, draw.b.length]).toEqual([4, 4]);
   });
 
   it("encerrar 21 x 21 mostra Não pode terminar empatado e não chama a API", async () => {
@@ -160,17 +187,17 @@ describe("Organizar", () => {
     expect(screen.getByText("Informe os dois placares.")).toBeTruthy();
   });
 
-  it("Gerar chaves não aparece antes dos 28 encerrados", async () => {
+  it("Gerar chaves não aparece antes dos 12 encerrados", async () => {
     signedIn();
     const user = mount(base());
     await user.click(screen.getByRole("tab", { name: "Chaves" }));
     expect(screen.queryByRole("button", { name: "Gerar chaves" })).toBeNull();
   });
 
-  it("Gerar chaves com os 28 encerrados mostra a prévia e envia os arrays de seedBracket", async () => {
+  it("Gerar chaves com os 12 encerrados mostra a prévia e envia os arrays de seedBracket", async () => {
     signedIn();
     const state = allGroupFinished(base());
-    const seeds = seedBracket(computeStandings(state.teams, state.matches));
+    const seeds = seedBracket(groupStandings(state.teams, state.matches));
     const user = mount(state);
     await user.click(screen.getByRole("tab", { name: "Chaves" }));
     await user.click(screen.getByRole("button", { name: "Gerar chaves" }));
@@ -186,7 +213,7 @@ describe("Organizar", () => {
   it("classificação mudou depois das chaves: mostra o aviso e Refazer chaves", async () => {
     signedIn();
     const finished = allGroupFinished(base());
-    const seeds = seedBracket(computeStandings(finished.teams, finished.matches));
+    const seeds = seedBracket(groupStandings(finished.teams, finished.matches));
     const state = withBracket(finished, seeds.prata, seeds.ouro);
     const user = mount(state);
     await user.click(screen.getByRole("tab", { name: "Chaves" }));
@@ -203,7 +230,7 @@ describe("Organizar", () => {
   it("Refazer chaves fica desabilitado e explicado com jogo da 2ª fase encerrado", async () => {
     signedIn();
     const finished = allGroupFinished(base());
-    const seeds = seedBracket(computeStandings(finished.teams, finished.matches));
+    const seeds = seedBracket(groupStandings(finished.teams, finished.matches));
     const state = withBracket(finished, seeds.prata, seeds.ouro);
     state.matches = state.matches.map((m) => (m.id === "b29" ? { ...m, status: "encerrado", score_a: 21, score_b: 15 } : m));
     const user = mount(state);

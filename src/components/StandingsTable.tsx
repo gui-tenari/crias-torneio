@@ -2,14 +2,15 @@ import type { StandingsRow } from "../lib/standings";
 import type { Team } from "../types";
 import { Crest } from "./Crest";
 
-type Props = { rows: StandingsRow[]; teams: Team[]; crests: Record<string, string> };
+// cut: quantos primeiros vão para a Ouro (os demais vão para a Prata). Sem cut, a tabela não mostra zonas.
+type Props = { rows: StandingsRow[]; teams: Team[]; crests: Record<string, string>; caption?: string; cut?: number };
 
-export function StandingsTable({ rows, teams, crests }: Props) {
+export function StandingsTable({ rows, teams, crests, caption = "Classificação da 1ª fase", cut }: Props) {
   const team = (id: string) => teams.find((t) => t.id === id);
   return (
     <div className="table-wrap">
       <table className="standings">
-        <caption className="sr-only">Classificação da 1ª fase</caption>
+        <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
             <th scope="col" className="num">#</th>
@@ -23,14 +24,14 @@ export function StandingsTable({ rows, teams, crests }: Props) {
         </thead>
         {rows.map((r, i) => {
           const t = team(r.teamId);
-          const zone = r.position <= 4 ? "ouro" : "prata";
-          const first = i === 0 || (rows[i - 1].position <= 4) !== (r.position <= 4);
+          const zone = cut === undefined ? null : r.position <= cut ? "ouro" : "prata";
+          const first = zone !== null && (i === 0 || (rows[i - 1].position <= cut!) !== (r.position <= cut!));
           return (
-            <tbody key={r.teamId} className={`zone zone--${zone}`}>
+            <tbody key={r.teamId} className={zone ? `zone zone--${zone}` : undefined}>
               {first && (
                 <tr className="zone__label">
                   <th colSpan={8} scope="colgroup">
-                    {zone === "ouro" ? "Zona Ouro · 1º ao 4º" : "Zona Prata · 5º ao 8º"}
+                    {zone === "ouro" ? `Vão para a Ouro · 1º e ${cut}º` : `Vão para a Prata · ${cut! + 1}º e ${rows.length}º`}
                   </th>
                 </tr>
               )}

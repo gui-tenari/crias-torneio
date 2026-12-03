@@ -117,3 +117,20 @@ describe("computeStandings", () => {
     }
   });
 });
+
+describe("groupStandings", () => {
+  it("classifica cada grupo só com os próprios times e jogos", async () => {
+    const { groupStandings } = await import("./standings");
+    const teams = [
+      { id: "a1", name: "A1", crest_v: 0, grp: "A" as const }, { id: "a2", name: "A2", crest_v: 0, grp: "A" as const },
+      { id: "b1", name: "B1", crest_v: 0, grp: "B" as const }, { id: "b2", name: "B2", crest_v: 0, grp: "B" as const },
+      { id: "x", name: "Sem grupo", crest_v: 0, grp: null },
+    ];
+    const mk = (id: string, a: string, b: string, sa: number, sb: number) => ({
+      id, phase: "grupo" as const, stage: "grupo" as const, seq: 1, team_a: a, team_b: b, score_a: sa, score_b: sb, status: "encerrado" as const,
+    });
+    const g = groupStandings(teams, [mk("m1", "a1", "a2", 10, 21), mk("m2", "b1", "b2", 21, 5)]);
+    expect(g.A.map((r) => [r.position, r.teamId, r.wins])).toEqual([[1, "a2", 1], [2, "a1", 0]]);
+    expect(g.B.map((r) => [r.position, r.teamId, r.wins])).toEqual([[1, "b1", 1], [2, "b2", 0]]);
+  });
+});

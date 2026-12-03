@@ -11,6 +11,8 @@ create table if not exists teams (
   crest text,
   crest_v int not null default 0
 );
+-- Grupo da 1ª fase ('A' ou 'B'); vazio até os jogos serem gerados.
+alter table teams add column if not exists grp text check (grp in ('A', 'B'));
 
 create table if not exists players (
   id uuid primary key default gen_random_uuid(),
@@ -142,7 +144,7 @@ revoke all on function _ok(json), _err(text), _player_auth(uuid, text), _admin_a
 create or replace function get_state() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
-    'teams', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'crest_v', crest_v) order by name), '[]'::json) from teams),
+    'teams', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'crest_v', crest_v, 'grp', grp) order by name), '[]'::json) from teams),
     'players', (select coalesce(json_agg(json_build_object(
         'id', id, 'name', name, 'gender', gender, 'team_id', team_id, 'registered', pin_hash is not null
       ) order by name), '[]'::json) from players),
@@ -349,28 +351,37 @@ end $$;
 
 create or replace function admin_generate_group(p_admin text, p_pairs json) returns json
 language plpgsql security definer set search_path = public as $$
-declare e text; n int; n_distinct int; all_valid boolean;
+declare e text; n int; n_distinct int; all_valid boolean; ga uuid[]; gb uuid[];
 begin
   e := _admin_auth(p_admin);
   if e is not null then return _err(e); end if;
   if (select count(*) from teams) <> 8 then return _err('need_8_teams'); end if;
   if exists (select 1 from matches where phase = 'grupo') then return _err('group_exists'); end if;
+  -- p_pairs = {"a": [4 times], "b": [4 times], "pairs": [[x, y], ...]}: 12 jogos, todos contra todos dentro de cada grupo.
   begin
+    select array_agg(v::uuid) into ga from json_array_elements_text(p_pairs -> 'a') as v;
+    select array_agg(v::uuid) into gb from json_array_elements_text(p_pairs -> 'b') as v;
     select count(*), count(distinct least(a, b)::text || greatest(a, b)::text),
            coalesce(bool_and(len = 2 and a <> b
-             and exists (select 1 from teams where id = a) and exists (select 1 from teams where id = b)), false)
+             and ((a = any (ga) and b = any (ga)) or (a = any (gb) and b = any (gb)))), false)
       into n, n_distinct, all_valid
     from (
       select json_array_length(pair) as len, (pair ->> 0)::uuid as a, (pair ->> 1)::uuid as b
-      from json_array_elements(p_pairs) as pair
+      from json_array_elements(p_pairs -> 'pairs') as pair
     ) x;
   exception when others then
     return _err('invalid_input');
   end;
-  if n <> 28 or n_distinct <> 28 or not all_valid then return _err('invalid_input'); end if;
+  if coalesce(cardinality(ga), 0) <> 4 or coalesce(cardinality(gb), 0) <> 4
+     or (select count(distinct t) from unnest(ga || gb) as t) <> 8
+     or (select count(*) from teams where id = any (ga || gb)) <> 8
+     or n <> 12 or n_distinct <> 12 or not coalesce(all_valid, false) then
+    return _err('invalid_input');
+  end if;
+  update teams set grp = case when id = any (ga) then 'A' else 'B' end where id is not null;
   insert into matches (phase, stage, seq, team_a, team_b)
   select 'grupo', 'grupo', ord::int, (pair ->> 0)::uuid, (pair ->> 1)::uuid
-  from json_array_elements(p_pairs) with ordinality as t(pair, ord);
+  from json_array_elements(p_pairs -> 'pairs') with ordinality as t(pair, ord);
   return _ok();
 end $$;
 
@@ -385,6 +396,7 @@ begin
     return _err('group_started');
   end if;
   delete from matches where phase = 'grupo';
+  update teams set grp = null where id is not null;
   return _ok();
 end $$;
 
@@ -431,7 +443,7 @@ end $$;
 
 create or replace function admin_generate_bracket(p_admin text, p_ouro uuid[], p_prata uuid[]) returns json
 language plpgsql security definer set search_path = public as $$
-declare e text;
+declare e text; base int;
 begin
   e := _admin_auth(p_admin);
   if e is not null then return _err(e); end if;
@@ -445,15 +457,16 @@ begin
      or (select count(*) from teams where id = any (p_ouro || p_prata)) <> 8 then
     return _err('invalid_input');
   end if;
+  select max(seq) into base from matches;
   insert into matches (phase, stage, seq, team_a, team_b) values
-    ('prata', 'semi1', 29, p_prata[1], p_prata[4]),
-    ('prata', 'semi2', 30, p_prata[2], p_prata[3]),
-    ('ouro', 'semi1', 31, p_ouro[1], p_ouro[4]),
-    ('ouro', 'semi2', 32, p_ouro[2], p_ouro[3]),
-    ('prata', 'terceiro', 33, null, null),
-    ('ouro', 'terceiro', 34, null, null),
-    ('prata', 'final', 35, null, null),
-    ('ouro', 'final', 36, null, null);
+    ('prata', 'semi1', base + 1, p_prata[1], p_prata[4]),
+    ('prata', 'semi2', base + 2, p_prata[2], p_prata[3]),
+    ('ouro', 'semi1', base + 3, p_ouro[1], p_ouro[4]),
+    ('ouro', 'semi2', base + 4, p_ouro[2], p_ouro[3]),
+    ('prata', 'terceiro', base + 5, null, null),
+    ('ouro', 'terceiro', base + 6, null, null),
+    ('prata', 'final', base + 7, null, null),
+    ('ouro', 'final', base + 8, null, null);
   return _ok();
 end $$;
 
@@ -485,7 +498,7 @@ declare e text;
 begin
   e := _admin_auth(p_admin);
   if e is not null then return _err(e); end if;
-  update settings set mvp_revealed = coalesce(p_revealed, false);
+  update settings set mvp_revealed = coalesce(p_revealed, false) where id;
   return _ok();
 end $$;
 

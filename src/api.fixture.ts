@@ -1,4 +1,4 @@
-import { buildQueue } from "./lib/queue";
+import { buildGroupQueue } from "./lib/queue";
 import { ApiError, type Api } from "./apiTypes";
 import type { Gender, Match, MyVote, Player, State, Status, Team } from "./types";
 
@@ -42,7 +42,7 @@ type World = {
 };
 
 export function buildFixtureWorld(): World {
-  const teams: Team[] = TEAM_NAMES.map((name, i) => ({ id: `t${i + 1}`, name, crest_v: i === 0 ? 1 : 0 }));
+  const teams: Team[] = TEAM_NAMES.map((name, i) => ({ id: `t${i + 1}`, name, crest_v: i === 0 ? 1 : 0, grp: i < 4 ? "A" : "B" }));
   const players: Player[] = [];
   teams.forEach((t, i) => {
     for (const [list, gender] of [[FEMALE, "F"], [MALE, "M"]] as const) {
@@ -64,7 +64,8 @@ export function buildFixtureWorld(): World {
     pins[p.id] = "1234";
   }
 
-  const queue = buildQueue(teams.map((t) => t.id));
+  const ids = teams.map((t) => t.id);
+  const queue = buildGroupQueue(ids.slice(0, 4), ids.slice(4));
   const matches: Match[] = queue.map(([a, b], i) => {
     const m: Match = {
       id: `m${i + 1}`, phase: "grupo", stage: "grupo", seq: i + 1,
@@ -242,7 +243,7 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
         return id;
       }
       if (w.teams.length >= 8) throw new ApiError("too_many_teams");
-      const created = { id: `t${++w.seq}x`, name: name.trim(), crest_v: 0 };
+      const created: Team = { id: `t${++w.seq}x`, name: name.trim(), crest_v: 0, grp: null };
       w.teams.push(created);
       return created.id;
     },
@@ -282,21 +283,27 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
       delete w.pins[playerId];
       delete w.attempts[playerId];
     },
-    async adminGenerateGroup(pin, pairs) {
+    async adminGenerateGroup(pin, draw) {
       admin(pin);
       if (w.teams.length !== 8) throw new ApiError("need_8_teams");
       if (w.matches.some((m) => m.phase === "grupo")) throw new ApiError("group_exists");
-      // Espelha o servidor: exatamente 28 pares distintos (sem ordem) de dois times diferentes e existentes.
+      // Espelha o servidor: dois grupos de 4 cobrindo os 8 times e 12 pares distintos, sempre dentro do mesmo grupo.
       const known = new Set(w.teams.map((t) => t.id));
+      const { a, b, pairs } = draw ?? ({} as Partial<typeof draw>);
+      const groupsOk =
+        Array.isArray(a) && Array.isArray(b) && a.length === 4 && b.length === 4 &&
+        new Set([...a, ...b]).size === 8 && [...a, ...b].every((id) => known.has(id));
+      if (!groupsOk || !Array.isArray(pairs)) throw new ApiError("invalid_input");
+      const same = (x: string, y: string) => (a!.includes(x) && a!.includes(y)) || (b!.includes(x) && b!.includes(y));
       const valid =
-        Array.isArray(pairs) &&
-        pairs.length === 28 &&
-        pairs.every((p) => Array.isArray(p) && p.length === 2 && p[0] !== p[1] && known.has(p[0]) && known.has(p[1]));
-      if (!valid || new Set(pairs.map(([a, b]) => [a, b].sort().join("|"))).size !== 28) throw new ApiError("invalid_input");
-      pairs.forEach(([a, b], i) => {
+        pairs.length === 12 &&
+        pairs.every((p) => Array.isArray(p) && p.length === 2 && p[0] !== p[1] && same(p[0], p[1]));
+      if (!valid || new Set(pairs.map(([x, y]) => [x, y].sort().join("|"))).size !== 12) throw new ApiError("invalid_input");
+      for (const t of w.teams) t.grp = a!.includes(t.id) ? "A" : "B";
+      pairs.forEach(([x, y], i) => {
         w.matches.push({
           id: `m${++w.seq}g`, phase: "grupo", stage: "grupo", seq: i + 1,
-          team_a: a, team_b: b, score_a: null, score_b: null, status: "agendado",
+          team_a: x, team_b: y, score_a: null, score_b: null, status: "agendado",
         });
       });
     },
@@ -306,6 +313,7 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
       if (w.matches.some((m) => m.phase !== "grupo")) throw new ApiError("bracket_exists");
       if (group.some((m) => m.status !== "agendado")) throw new ApiError("group_started");
       w.matches = w.matches.filter((m) => m.phase !== "grupo");
+      for (const t of w.teams) t.grp = null;
     },
     async adminSetMatch(pin, matchId, status: Status, scoreA, scoreB) {
       admin(pin);
@@ -337,7 +345,7 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
     async adminGenerateBracket(pin, ouro, prata) {
       admin(pin);
       const group = w.matches.filter((m) => m.phase === "grupo");
-      if (group.length !== 28 || group.some((m) => m.status !== "encerrado")) throw new ApiError("group_not_finished");
+      if (group.length !== 12 || group.some((m) => m.status !== "encerrado")) throw new ApiError("group_not_finished");
       if (w.matches.some((m) => m.phase !== "grupo")) throw new ApiError("bracket_exists");
       const ids = [...ouro, ...prata];
       const known = new Set(w.teams.map((t) => t.id));
@@ -353,8 +361,9 @@ export function createFixtureApi(world: World = buildFixtureWorld()): Api {
         mk("prata", "terceiro", null, null), mk("ouro", "terceiro", null, null),
         mk("prata", "final", null, null), mk("ouro", "final", null, null),
       ];
+      const base = Math.max(...w.matches.map((m) => m.seq));
       order.forEach((m, i) => {
-        m.seq = 29 + i;
+        m.seq = base + 1 + i;
         w.matches.push(m);
       });
     },

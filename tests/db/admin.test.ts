@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { admin, allPairs, freshDb, matchesBySeq, register, rpc, seedTeams, type Envelope } from "./helpers";
+import { admin, allPairs, groupDraw, freshDb, matchesBySeq, register, rpc, seedTeams, type Envelope } from "./helpers";
 
 let db: PGlite;
 let teams: string[];
@@ -13,7 +13,7 @@ beforeEach(async () => {
   ({ teams, players } = await seedTeams(db));
 });
 
-const genGroup = () => admin(db, "admin_generate_group", { p_pairs: JSON.stringify(allPairs(teams)) });
+const genGroup = () => admin(db, "admin_generate_group", { p_pairs: JSON.stringify(groupDraw(teams)) });
 const setMatch = (id: string, status: string, a: number | null, b: number | null) =>
   admin(db, "admin_set_match", { p_match: id, p_status: status, p_score_a: a, p_score_b: b });
 
@@ -129,7 +129,7 @@ describe("times e jogadores", () => {
 });
 
 describe("1ª fase", () => {
-  it("exige 8 times, grava seq 1..28 e recusa segunda geração", async () => {
+  it("exige 8 times, grava seq 1..12, os grupos e recusa segunda geração", async () => {
     await db.exec(`delete from players where team_id = '${teams[7]}'; delete from teams where id = '${teams[7]}'`);
     expect(await genGroup()).toEqual({ ok: false, error: "need_8_teams" });
     ({ teams, players } = await (async () => {
@@ -138,7 +138,11 @@ describe("1ª fase", () => {
     })());
     expect(await genGroup()).toEqual({ ok: true, data: null });
     const ms = await matchesBySeq(db);
-    expect(ms.map((m) => m.seq)).toEqual(Array.from({ length: 28 }, (_, i) => i + 1));
+    expect(ms.map((m) => m.seq)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+    const grp = await db.query<{ id: string; grp: string }>(`select id, grp from teams`);
+    const of = (g: string) => grp.rows.filter((r) => r.grp === g).map((r) => r.id).sort();
+    expect(of("A")).toEqual(teams.slice(0, 4).sort());
+    expect(of("B")).toEqual(teams.slice(4).sort());
     expect(ms.every((m) => m.phase === "grupo" && m.stage === "grupo" && m.status === "agendado")).toBe(true);
     expect(await genGroup()).toEqual({ ok: false, error: "group_exists" });
   });
@@ -147,6 +151,7 @@ describe("1ª fase", () => {
     await genGroup();
     expect(await admin(db, "admin_reset_group")).toEqual({ ok: true, data: null });
     expect(await matchesBySeq(db)).toHaveLength(0);
+    expect((await db.query(`select 1 from teams where grp is not null`)).rows).toHaveLength(0);
     await genGroup();
     const m = (await matchesBySeq(db))[0];
     await setMatch(m.id, "ao_vivo", 0, 0);
@@ -186,14 +191,14 @@ describe("2ª fase", () => {
     expect(await genBracket()).toEqual({ ok: false, error: "group_not_finished" });
   });
 
-  it("cria 8 jogos seq 29..36 na ordem fixada; semi1 = 1x4, semi2 = 2x3", async () => {
+  it("cria 8 jogos seq 13..20 na ordem fixada; semi1 = 1x4, semi2 = 2x3", async () => {
     await closeGroup();
     expect(await genBracket()).toEqual({ ok: true, data: null });
     expect(await genBracket()).toEqual({ ok: false, error: "bracket_exists" });
-    const ms = (await matchesBySeq(db)).filter((m) => m.seq >= 29);
+    const ms = (await matchesBySeq(db)).filter((m) => m.seq >= 13);
     expect(ms.map((m) => [m.seq, m.phase, m.stage])).toEqual([
-      [29, "prata", "semi1"], [30, "prata", "semi2"], [31, "ouro", "semi1"], [32, "ouro", "semi2"],
-      [33, "prata", "terceiro"], [34, "ouro", "terceiro"], [35, "prata", "final"], [36, "ouro", "final"],
+      [13, "prata", "semi1"], [14, "prata", "semi2"], [15, "ouro", "semi1"], [16, "ouro", "semi2"],
+      [17, "prata", "terceiro"], [18, "ouro", "terceiro"], [19, "prata", "final"], [20, "ouro", "final"],
     ]);
     expect([ms[2].team_a, ms[2].team_b]).toEqual([teams[0], teams[3]]);
     expect([ms[3].team_a, ms[3].team_b]).toEqual([teams[1], teams[2]]);
@@ -204,7 +209,7 @@ describe("2ª fase", () => {
   it("encerrar as duas semis do ouro preenche final e 3º; prata fica vazia; reabrir refaz", async () => {
     await closeGroup();
     await genBracket();
-    const get = async () => (await matchesBySeq(db)).filter((x) => x.seq >= 29);
+    const get = async () => (await matchesBySeq(db)).filter((x) => x.seq >= 13);
     let ms = await get();
     const [s1, s2] = [ms[2], ms[3]];
     await setMatch(s1.id, "encerrado", 25, 20); // teams[0] vence
@@ -226,7 +231,7 @@ describe("2ª fase", () => {
   it("não refaz a final se ela já saiu de agendado", async () => {
     await closeGroup();
     await genBracket();
-    const bracket = async () => (await matchesBySeq(db)).filter((x) => x.seq >= 29);
+    const bracket = async () => (await matchesBySeq(db)).filter((x) => x.seq >= 13);
     const ms = await bracket();
     await setMatch(ms[2].id, "encerrado", 25, 20);
     await setMatch(ms[3].id, "encerrado", 25, 20);
@@ -242,25 +247,25 @@ describe("2ª fase", () => {
     await closeGroup();
     await genBracket();
     const ms = await matchesBySeq(db);
-    const [s30, s31] = [ms[29], ms[30]];
-    expect([s30.seq, s30.phase, s31.seq, s31.phase]).toEqual([30, "prata", 31, "ouro"]);
+    const [s30, s31] = [ms[13], ms[14]];
+    expect([s30.seq, s30.phase, s31.seq, s31.phase]).toEqual([14, "prata", 15, "ouro"]);
     expect(await admin(db, "admin_move_match", { p_match: s30.id, p_dir: 1 })).toEqual({ ok: true, data: null });
     const after = await matchesBySeq(db);
-    expect([after[29].id, after[30].id]).toEqual([s31.id, s30.id]);
-    // seq 28 (grupo, encerrado) vs seq 29: agendado check aside, phases differ
-    await db.exec(`update matches set status = 'agendado' where seq = 28`);
-    expect(await admin(db, "admin_move_match", { p_match: ms[27].id, p_dir: 1 })).toEqual({ ok: false, error: "cannot_move" });
+    expect([after[13].id, after[14].id]).toEqual([s31.id, s30.id]);
+    // seq 12 (grupo, encerrado) vs seq 13: agendado check aside, phases differ
+    await db.exec(`update matches set status = 'agendado' where seq = 12`);
+    expect(await admin(db, "admin_move_match", { p_match: ms[11].id, p_dir: 1 })).toEqual({ ok: false, error: "cannot_move" });
   });
 
   it("reset_bracket funciona sem encerrado e dá bracket_started depois", async () => {
     await closeGroup();
     await genBracket();
     expect(await admin(db, "admin_reset_bracket")).toEqual({ ok: true, data: null });
-    expect((await matchesBySeq(db)).filter((m) => m.seq >= 29)).toHaveLength(0);
+    expect((await matchesBySeq(db)).filter((m) => m.seq >= 13)).toHaveLength(0);
     await genBracket();
     const ms = await matchesBySeq(db);
-    expect(ms[28].seq).toBe(29);
-    await setMatch(ms[28].id, "encerrado", 25, 20);
+    expect(ms[12].seq).toBe(13);
+    await setMatch(ms[12].id, "encerrado", 25, 20);
     expect(await admin(db, "admin_reset_bracket")).toEqual({ ok: false, error: "bracket_started" });
   });
 });
@@ -281,17 +286,30 @@ describe("invalid_input e robustez", () => {
   });
 
   it("p_pairs malformado, com time desconhecido, repetido ou com tamanho errado", async () => {
-    const pairs = allPairs(teams);
+    const draw = groupDraw(teams);
+    const { a, b, pairs } = draw;
+    const zero = "00000000-0000-0000-0000-000000000000";
     const gen = (v: unknown) => admin(db, "admin_generate_group", { p_pairs: JSON.stringify(v) });
     expect(await gen({ a: 1 })).toEqual(bad);
     expect(await gen([["x", "y"]])).toEqual(bad);
-    expect(await gen(pairs.slice(0, 27))).toEqual(bad);
-    expect(await gen([...pairs.slice(0, 27), pairs[0]])).toEqual(bad);
-    expect(await gen([...pairs.slice(0, 27), [teams[0], "00000000-0000-0000-0000-000000000000"]])).toEqual(bad);
-    expect(await gen([...pairs.slice(0, 27), [teams[0], teams[0]]])).toEqual(bad);
-    expect(await gen([...pairs.slice(0, 27), [teams[0], teams[1], teams[2]]])).toEqual(bad);
+    expect(await gen(allPairs(teams))).toEqual(bad); // formato antigo: 28 pares sem grupos
+    expect(await gen({ a, b, pairs: "x" })).toEqual(bad);
+    expect(await gen({ a, b, pairs: pairs.slice(0, 11) })).toEqual(bad);
+    expect(await gen({ a, b, pairs: [...pairs.slice(0, 11), pairs[0]] })).toEqual(bad);
+    expect(await gen({ a, b, pairs: [...pairs.slice(0, 11), [pairs[0][1], pairs[0][0]]] })).toEqual(bad);
+    expect(await gen({ a, b, pairs: [...pairs.slice(0, 11), [teams[0], zero]] })).toEqual(bad);
+    expect(await gen({ a, b, pairs: [...pairs.slice(0, 11), [teams[0], teams[0]]] })).toEqual(bad);
+    expect(await gen({ a, b, pairs: [...pairs.slice(0, 11), [teams[0], teams[1], teams[2]]] })).toEqual(bad);
+    // jogo entre times de grupos diferentes
+    expect(await gen({ a, b, pairs: [...pairs.slice(0, 11), [teams[0], teams[4]]] })).toEqual(bad);
+    // grupos com tamanho errado, time repetido nos dois ou time desconhecido
+    expect(await gen({ a: teams.slice(0, 5), b: teams.slice(5), pairs })).toEqual(bad);
+    expect(await gen({ a, b: [teams[0], ...teams.slice(5)], pairs })).toEqual(bad);
+    expect(await gen({ a, b: [...teams.slice(4, 7), zero], pairs })).toEqual(bad);
+    expect(await gen({ a, pairs })).toEqual(bad);
     expect(await matchesBySeq(db)).toHaveLength(0);
-    expect(await gen(pairs)).toEqual({ ok: true, data: null });
+    expect((await db.query(`select 1 from teams where grp is not null`)).rows).toHaveLength(0);
+    expect(await gen(draw)).toEqual({ ok: true, data: null });
   });
 
   it("p_dir diferente de -1/1", async () => {
@@ -309,7 +327,7 @@ describe("invalid_input e robustez", () => {
     expect(await gen([teams[0], teams[0], teams[1], teams[2]], prata)).toEqual(bad);
     expect(await gen(ouro, [teams[3], teams[5], teams[6], teams[7]])).toEqual(bad);
     expect(await gen(ouro, [...prata.slice(0, 3), "00000000-0000-0000-0000-000000000000"])).toEqual(bad);
-    expect((await matchesBySeq(db)).filter((x) => x.seq >= 29)).toHaveLength(0);
+    expect((await matchesBySeq(db)).filter((x) => x.seq >= 13)).toHaveLength(0);
     expect(await gen(ouro, prata)).toEqual({ ok: true, data: null });
   });
 
@@ -317,6 +335,6 @@ describe("invalid_input e robustez", () => {
     await closeGroup();
     await admin(db, "admin_generate_bracket", { p_ouro: teams.slice(0, 4), p_prata: teams.slice(4) });
     expect(await admin(db, "admin_reset_group")).toEqual({ ok: false, error: "bracket_exists" });
-    expect(await matchesBySeq(db)).toHaveLength(36);
+    expect(await matchesBySeq(db)).toHaveLength(20);
   });
 });

@@ -29,9 +29,9 @@ O PIN de organizador é o que você definiu no passo 4 de "Colocar no ar".
 
 1. No rodapé de qualquer tela, toque em Organizar (o endereço direto termina em `#/organizar`) e entre com o PIN de organizador.
 2. Na seção Times, toque em Criar time até ter 8 times. Em cada time, escolha o jogador em Adicionar jogador e toque em Adicionar.
-3. Na seção Jogos, toque em Gerar jogos da 1ª fase.
+3. Na seção Jogos, monte os dois grupos: toque em A ou B ao lado de cada time (4 em cada grupo) ou em Sortear grupos. Depois toque em Gerar jogos da 1ª fase. São 12 jogos: cada time joga 3 vezes, contra os outros do próprio grupo.
 4. Ainda em Jogos, em cada partida: toque em Começar (os campos de placar só aparecem depois disso), digite o placar e toque em Encerrar.
-5. Quando os 28 jogos da 1ª fase estiverem encerrados, abra a seção Chaves e toque em Gerar chaves.
+5. Quando os 12 jogos da 1ª fase estiverem encerrados, abra a seção Chaves e toque em Gerar chaves. O 1º e o 2º de cada grupo vão para a Ouro; o 3º e o 4º, para a Prata. As semifinais cruzam os grupos (1º do A x 2º do B, 1º do B x 2º do A).
 6. Volte a Jogos e encerre as semifinais, o 3º lugar e a final.
 7. Na seção MVP, confira o ranking e toque em Revelar para todos.
 

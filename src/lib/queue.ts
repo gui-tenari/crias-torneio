@@ -32,3 +32,19 @@ export function buildQueue(teamIds: string[]): [string, string][] {
   }
   return queue;
 }
+
+// Dois grupos numa quadra só: alterna um jogo de cada grupo, então ninguém joga duas vezes seguidas.
+export function buildGroupQueue(a: string[], b: string[]): [string, string][] {
+  const ra = circleRounds(a);
+  const rb = circleRounds(b);
+  const queue: [string, string][] = [];
+  for (let r = 0; r < Math.max(ra.length, rb.length); r++) {
+    const x = ra[r] ?? [];
+    const y = rb[r] ?? [];
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      if (x[i]) queue.push(x[i]);
+      if (y[i]) queue.push(y[i]);
+    }
+  }
+  return queue;
+}

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
-import { buildQueue } from "../../lib/queue";
+import { buildGroupQueue } from "../../lib/queue";
 import { messageFor } from "../../messages";
-import type { Match, State } from "../../types";
+import type { Grp, Match, State } from "../../types";
 import { MatchCard } from "../MatchCard";
 import { ConfirmSheet } from "./ConfirmSheet";
 import type { AdminRunner } from "./useAdminRunner";
@@ -30,8 +30,24 @@ export function MatchesAdmin({ state, crests, admin }: Props) {
     el.focus({ preventScroll: true });
   }, []);
 
+  // Sorteio dos grupos: fica só na tela até gerar os jogos; aí o servidor grava o grupo de cada time.
+  const [draw, setDraw] = useState<Record<string, Grp>>({});
+  const inGroup = (g: Grp) => state.teams.filter((t) => draw[t.id] === g).map((t) => t.id);
+  const drawReady = state.teams.length === 8 && inGroup("A").length === 4 && inGroup("B").length === 4;
+
+  function shuffle() {
+    const ids = state.teams.map((t) => t.id);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    setDraw(Object.fromEntries(ids.map((id, i) => [id, i < ids.length / 2 ? "A" : "B"])));
+  }
+
   async function generate() {
-    setError(await admin.run((pin) => api.adminGenerateGroup(pin, buildQueue(state.teams.map((t) => t.id)))));
+    const a = inGroup("A");
+    const b = inGroup("B");
+    setError(await admin.run((pin) => api.adminGenerateGroup(pin, { a, b, pairs: buildGroupQueue(a, b) })));
   }
 
   return (
@@ -39,7 +55,36 @@ export function MatchesAdmin({ state, crests, admin }: Props) {
       {matches.length === 0 && (
         <>
           <p className="empty">Os jogos ainda não foram montados</p>
-          <button type="button" className="btn btn--primary btn--block" disabled={admin.busy || state.teams.length !== 8} onClick={() => void generate()}>
+          {state.teams.length === 8 && (
+            <>
+              <h3 className="admin-sub">Grupos</h3>
+              <p className="admin-hint">Marque o grupo de cada time (4 em cada) ou deixe o app sortear.</p>
+              <ul className="draw">
+                {state.teams.map((t) => (
+                  <li key={t.id} className="draw__row">
+                    <span className="draw__name">{t.name}</span>
+                    {(["A", "B"] as const).map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        className={`btn draw__pick${draw[t.id] === g ? " draw__pick--on" : ""}`}
+                        aria-pressed={draw[t.id] === g}
+                        aria-label={`${t.name} no Grupo ${g}`}
+                        onClick={() => setDraw((d) => ({ ...d, [t.id]: g }))}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+              <p className="admin-hint" role="status">Grupo A: {inGroup("A").length} de 4 · Grupo B: {inGroup("B").length} de 4</p>
+              <button type="button" className="btn btn--ghost btn--block" disabled={admin.busy} onClick={shuffle}>
+                Sortear grupos
+              </button>
+            </>
+          )}
+          <button type="button" className="btn btn--primary btn--block" disabled={admin.busy || !drawReady} onClick={() => void generate()}>
             Gerar jogos da 1ª fase
           </button>
           {state.teams.length !== 8 && <p className="admin-hint">São necessários exatamente 8 times (hoje há {state.teams.length}). Cadastre em Times.</p>}
@@ -66,7 +111,7 @@ export function MatchesAdmin({ state, crests, admin }: Props) {
           onClose={() => setErasing(false)}
           onConfirm={() => admin.run((pin) => api.adminResetGroup(pin), "reset_group")}
         >
-          <p>Os 28 jogos da 1ª fase serão apagados. Depois você pode gerar de novo. Apagar?</p>
+          <p>Os 12 jogos da 1ª fase e os grupos serão apagados. Depois você pode sortear e gerar de novo. Apagar?</p>
         </ConfirmSheet>
       )}
     </div>

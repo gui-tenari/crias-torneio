@@ -77,6 +77,13 @@ export function allPairs(teams: string[]): string[][] {
   return out;
 }
 
+// Sorteio usado nos testes: times 0-3 no grupo A, 4-7 no B, todos contra todos dentro do grupo.
+export function groupDraw(teams: string[]) {
+  const a = teams.slice(0, 4);
+  const b = teams.slice(4, 8);
+  return { a, b, pairs: [...allPairs(a), ...allPairs(b)] };
+}
+
 export async function matchesBySeq(db: PGlite) {
   const r = await db.query<{
     id: string; seq: number; phase: string; stage: string;
