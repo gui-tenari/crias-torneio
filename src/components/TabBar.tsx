@@ -5,7 +5,7 @@ const TABS: { route: Route; label: string }[] = [
   { route: "aovivo", label: "Ao vivo" },
   { route: "tabela", label: "Tabela" },
   { route: "times", label: "Times" },
-  { route: "votos", label: "Meus votos" },
+  { route: "votos", label: "Minha área" },
 ];
 
 export function TabBar({ route }: { route: Route }) {

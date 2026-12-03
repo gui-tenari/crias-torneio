@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { OfflineNotice } from "../components/OfflineNotice";
 import { LoginForm } from "../components/LoginSheet";
+import { MyMatches } from "../components/MyMatches";
 import { VoteSheet } from "../components/VoteSheet";
 import type { Session } from "../session";
 import type { Match, State } from "../types";
@@ -20,8 +21,9 @@ export function MeusVotos({ state, offline = false, crests, session, myVotes, re
     return (
       <div className="page">
         <OfflineNotice offline={offline} />
-        <h2 className="section-title">Meus votos</h2>
+        <h2 className="section-title">Minha área</h2>
         <LoginForm
+          notice="Entre com seu nome e PIN para ver seus jogos e votar no MVP."
           players={state.players}
           teams={state.teams}
           onSignedIn={(id, p) => {
@@ -54,6 +56,7 @@ export function MeusVotos({ state, offline = false, crests, session, myVotes, re
         </div>
         <button type="button" className="btn btn--ghost" onClick={signOut}>Sair</button>
       </header>
+      <MyMatches player={player} state={state} crests={crests} />
       {error && (
         <div className="stack">
           <p className="notice" role="alert">{error}</p>

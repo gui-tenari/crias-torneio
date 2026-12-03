@@ -397,3 +397,9 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 .live__hint { text-align: center; font-size: 13px; color: #b8c9c2; margin-top: 12px; }
 .score-step { display: grid; grid-template-columns: 1fr 2fr; gap: 6px; margin-top: 6px; }
 .score-step .btn { padding: 0; min-height: 56px; font-size: 20px; }
+
+/* Meus jogos */
+.wait { font-weight: 700; font-size: 18px; }
+.result { flex: none; font-weight: 700; font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+.result--win { background: var(--gold-bg); color: var(--gold-ink); }
+.result--loss { background: var(--silver-bg); color: var(--silver-ink); }
