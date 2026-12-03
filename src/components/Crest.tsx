@@ -14,7 +14,7 @@ function colorFor(id: string): string {
   return COLORS[h % COLORS.length];
 }
 
-type Props = { team: Pick<Team, "id" | "name">; crests: Record<string, string>; size?: "sm" | "md" | "lg" };
+type Props = { team: Pick<Team, "id" | "name">; crests: Record<string, string>; size?: "sm" | "md" | "lg" | "xl" };
 
 export function Crest({ team, crests, size = "md" }: Props) {
   const src = crests[team.id];

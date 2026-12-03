@@ -79,7 +79,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
   background: var(--surface); border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
 }
-.tabbar__inner { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+.tabbar__inner { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); }
 .tabbar__tab {
   display: flex; align-items: center; justify-content: center; text-align: center;
   min-height: var(--tabbar-h); padding: 4px; text-decoration: none;
@@ -381,3 +381,19 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline
 .draw__name { flex: 1 1 auto; min-width: 0; font-weight: 600; }
 .draw__pick { width: 48px; padding: 0; background: transparent; border-color: var(--border); }
 .draw__pick--on { background: var(--text); color: var(--surface); border-color: var(--text); }
+
+/* Placar ao vivo */
+.crest--xl { width: 96px; height: 96px; font-size: 34px; }
+.live {
+  background: var(--teal-deep); color: var(--cream); border-radius: var(--radius); padding: 16px 12px 20px;
+  background-image: radial-gradient(circle at 100% 0, rgb(160 255 15 / 0.18), transparent 55%);
+}
+.live__meta { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: #b8c9c2; margin-bottom: 16px; }
+.live__body { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 8px; }
+.live__side { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; min-width: 0; }
+.live__team { font-weight: 700; font-size: 16px; line-height: 1.2; min-height: 2.4em; overflow-wrap: anywhere; }
+.live__score { font-family: var(--font-display); font-size: clamp(88px, 28vw, 168px); line-height: 1; font-variant-numeric: tabular-nums; }
+.live__x { align-self: end; font-size: 28px; color: #b8c9c2; padding-bottom: clamp(28px, 9vw, 56px); }
+.live__hint { text-align: center; font-size: 13px; color: #b8c9c2; margin-top: 12px; }
+.score-step { display: grid; grid-template-columns: 1fr 2fr; gap: 6px; margin-top: 6px; }
+.score-step .btn { padding: 0; min-height: 56px; font-size: 20px; }

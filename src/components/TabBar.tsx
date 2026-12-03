@@ -2,6 +2,7 @@ import type { Route } from "../useRoute";
 
 const TABS: { route: Route; label: string }[] = [
   { route: "jogos", label: "Jogos" },
+  { route: "aovivo", label: "Ao vivo" },
   { route: "tabela", label: "Tabela" },
   { route: "times", label: "Times" },
   { route: "votos", label: "Meus votos" },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export const ROUTES = ["jogos", "tabela", "times", "votos", "organizar"] as const;
+export const ROUTES = ["jogos", "aovivo", "tabela", "times", "votos", "organizar"] as const;
 export type Route = (typeof ROUTES)[number];
 
 function read(): Route {

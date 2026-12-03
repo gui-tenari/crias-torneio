@@ -4,6 +4,8 @@ import { ApiError } from "./apiTypes";
 import type { State } from "./types";
 
 const POLL_MS = 20_000;
+// Com jogo ao vivo o placar muda ponto a ponto, então a busca fica mais frequente.
+const LIVE_POLL_MS = 4_000;
 
 export function useTournament(): {
   state: State | null;
@@ -18,9 +20,12 @@ export function useTournament(): {
   const [offline, setOffline] = useState(false);
   const [serverError, setServerError] = useState(false);
   const crestKey = useRef("");
+  const live = useRef(false);
+  const lastFetch = useRef(0);
 
   const refresh = useCallback(async () => {
     let next: State;
+    lastFetch.current = Date.now();
     try {
       next = await api.getState();
     } catch (err) {
@@ -29,6 +34,7 @@ export function useTournament(): {
       return;
     }
     setState(next);
+    live.current = next.matches.some((m) => m.status === "ao_vivo");
     setOffline(false);
     setServerError(false);
 
@@ -45,7 +51,9 @@ export function useTournament(): {
 
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => void refresh(), POLL_MS);
+    const timer = setInterval(() => {
+      if (live.current || Date.now() - lastFetch.current >= POLL_MS - 100) void refresh();
+    }, LIVE_POLL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();
     };

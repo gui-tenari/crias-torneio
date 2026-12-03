@@ -5,7 +5,7 @@ import { messageFor } from "../../messages";
 import type { Grp, Match, State } from "../../types";
 import { MatchCard } from "../MatchCard";
 import { ConfirmSheet } from "./ConfirmSheet";
-import type { AdminRunner } from "./useAdminRunner";
+import { BUSY_MESSAGE, type AdminRunner } from "./useAdminRunner";
 
 type Props = { state: State; crests: Record<string, string>; admin: AdminRunner };
 
@@ -131,10 +131,52 @@ function MatchItem({ match: m, index, list, state, crests, admin }: ItemProps) {
   const [confirming, setConfirming] = useState<{ a: number; b: number } | null>(null);
   const [reverting, setReverting] = useState(false);
 
+  const live = m.status === "ao_vivo";
+  // Placar ao vivo: cada toque muda o número na hora e é gravado logo depois; toques seguidos viram uma gravação só.
+  const dirty = useRef(false);
+  const [tick, setTick] = useState(0);
+
   useEffect(() => {
+    // Enquanto há ponto ainda não gravado, o que veio do servidor é mais velho que a tela.
+    if (dirty.current) return;
     setA(str(m.score_a));
     setB(str(m.score_b));
   }, [m.score_a, m.score_b, m.status]);
+
+  useEffect(() => {
+    if (!live || !dirty.current) return;
+    const timer = setTimeout(async () => {
+      // Encerrar ou voltar para agendado enquanto isso cancela a gravação pendente.
+      if (!dirty.current) return;
+      dirty.current = false;
+      const message = await admin.run((pin) => api.adminSetMatch(pin, m.id, "ao_vivo", parse(a) ?? 0, parse(b) ?? 0));
+      if (message === null) return setError(null);
+      dirty.current = true;
+      if (message === BUSY_MESSAGE) setTick((t) => t + 1);
+      else setError(`${message} O placar na tela ainda não foi gravado.`);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [tick]);
+
+  // Encerrar logo depois de um +1 pode pegar a gravação do ponto ainda em curso: espera em vez de falhar.
+  async function runWhenFree(fn: Parameters<AdminRunner["run"]>[0]) {
+    dirty.current = false;
+    for (let i = 0; ; i++) {
+      const message = await admin.run(fn);
+      if (message !== BUSY_MESSAGE || i >= 30) return message;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+
+  type SetScore = (next: string | ((prev: string) => string)) => void;
+  function change(set: SetScore, next: string | ((prev: string) => string)) {
+    set(next);
+    if (!live) return;
+    dirty.current = true;
+    setTick((t) => t + 1);
+  }
+  // Parte do valor mais recente, para dois toques seguidos nunca contarem como um.
+  const bump = (set: SetScore, by: 1 | -1) => change(set, (prev) => String(Math.max(0, (parse(prev) ?? 0) + by)));
 
   const name = (id: string | null) => state.teams.find((t) => t.id === id)?.name ?? "A definir";
   const nameA = name(m.team_a);
@@ -162,18 +204,31 @@ function MatchItem({ match: m, index, list, state, crests, admin }: ItemProps) {
     setConfirming({ a: sa, b: sb });
   }
 
-  const digits = (set: (v: string) => void) => (e: { target: { value: string } }) => set(e.target.value.replace(/[^0-9]/g, "").slice(0, 3));
+  const digits = (set: SetScore) => (e: { target: { value: string } }) => change(set, e.target.value.replace(/[^0-9]/g, "").slice(0, 3));
+
+  const stepper = (team: string, set: SetScore) => (
+    <div className="score-step">
+      <button type="button" className="btn btn--ghost score-step__minus" aria-label={`Tirar ponto de ${team}`} onClick={() => bump(set, -1)}>
+        <span aria-hidden="true">−1</span>
+      </button>
+      <button type="button" className="btn btn--primary score-step__plus" aria-label={`Ponto de ${team}`} onClick={() => bump(set, 1)}>
+        <span aria-hidden="true">+1</span>
+      </button>
+    </div>
+  );
 
   const inputs = (
     <div className="score-edit">
       <label className="score-edit__col">
         <span className="score-edit__team">Placar de {nameA}</span>
         <input className="score-edit__input" inputMode="numeric" autoComplete="off" value={a} onChange={digits(setA)} />
+        {live && stepper(nameA, setA)}
       </label>
       <span className="match__x" aria-hidden="true">x</span>
       <label className="score-edit__col">
         <span className="score-edit__team">Placar de {nameB}</span>
         <input className="score-edit__input" inputMode="numeric" autoComplete="off" value={b} onChange={digits(setB)} />
+        {live && stepper(nameB, setB)}
       </label>
     </div>
   );
@@ -186,7 +241,7 @@ function MatchItem({ match: m, index, list, state, crests, admin }: ItemProps) {
             type="button"
             className="btn btn--primary admin-actions__main"
             disabled={admin.busy || !ready}
-            onClick={() => void act((pin) => api.adminSetMatch(pin, m.id, "ao_vivo", null, null))}
+            onClick={() => void act((pin) => api.adminSetMatch(pin, m.id, "ao_vivo", 0, 0))}
           >
             Começar<span className="sr-only"> jogo {m.seq}</span>
           </button>
@@ -203,7 +258,8 @@ function MatchItem({ match: m, index, list, state, crests, admin }: ItemProps) {
       {m.status === "ao_vivo" && (
         <>
           {inputs}
-          <button type="button" className="btn btn--primary btn--block" disabled={admin.busy} onClick={review}>
+          <p className="admin-hint">Cada +1 aparece para todos na aba Ao vivo em poucos segundos.</p>
+          <button type="button" className="btn btn--ghost btn--block" disabled={admin.busy} onClick={review}>
             Encerrar<span className="sr-only"> jogo {m.seq}</span>
           </button>
           <button type="button" className="btn-quiet" disabled={admin.busy} onClick={() => setReverting(true)}>
@@ -248,7 +304,9 @@ function MatchItem({ match: m, index, list, state, crests, admin }: ItemProps) {
           confirmLabel="Sim, voltar para agendado"
           busy={admin.busy}
           onClose={() => setReverting(false)}
-          onConfirm={() => admin.run((pin) => api.adminSetMatch(pin, m.id, "agendado", null, null))}
+          onConfirm={() => {
+            return runWhenFree((pin) => api.adminSetMatch(pin, m.id, "agendado", null, null));
+          }}
         >
           <p>{nameA} x {nameB} sai do ar e o placar parcial é apagado. Voltar para agendado?</p>
         </ConfirmSheet>
@@ -261,7 +319,7 @@ function MatchItem({ match: m, index, list, state, crests, admin }: ItemProps) {
           busy={admin.busy}
           onClose={() => setConfirming(null)}
           onConfirm={async () => {
-            const message = await admin.run((pin) => api.adminSetMatch(pin, m.id, "encerrado", confirming.a, confirming.b));
+            const message = await runWhenFree((pin) => api.adminSetMatch(pin, m.id, "encerrado", confirming.a, confirming.b));
             if (!message) setEditing(false);
             return message;
           }}

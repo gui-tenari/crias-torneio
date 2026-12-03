@@ -3,6 +3,7 @@ import { Header } from "./components/Header";
 import { LoginSheet } from "./components/LoginSheet";
 import { TabBar } from "./components/TabBar";
 import { VoteSheet } from "./components/VoteSheet";
+import { AoVivo } from "./pages/AoVivo";
 import { Jogos } from "./pages/Jogos";
 import { MeusVotos } from "./pages/MeusVotos";
 import { Organizar } from "./pages/Organizar";
@@ -49,6 +50,7 @@ export default function App() {
     );
   } else if (route === "organizar") page = <Organizar state={state} offline={offline} crests={crests} refresh={refresh} />;
   else if (route === "votos") page = <MeusVotos state={state} offline={offline} crests={crests} session={session} myVotes={myVotes} refresh={refresh} />;
+  else if (route === "aovivo") page = <AoVivo state={state} crests={crests} offline={offline} />;
   else if (route === "tabela") page = <Tabela state={state} crests={crests} offline={offline} />;
   else if (route === "times") page = <Times state={state} crests={crests} offline={offline} session={session} refresh={refresh} />;
   else page = <Jogos state={state} crests={crests} offline={offline} renderFooter={footer} />;

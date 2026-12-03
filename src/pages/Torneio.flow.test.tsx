@@ -58,7 +58,10 @@ describe("torneio completo com 2 grupos", () => {
       const card = () => screen.getByText(`Jogo ${seq}`).closest("article") as HTMLElement;
       await user.click(within(card()).getByRole("button", { name: /^Começar/ }));
       const [a, b] = await within(card()).findAllByRole("textbox");
+      // O placar começa em 0 x 0 quando o jogo vai ao vivo.
+      await user.clear(a);
       await user.type(a, "21");
+      await user.clear(b);
       await user.type(b, String(loserScore));
       await user.click(within(card()).getByRole("button", { name: /^Encerrar/ }));
       await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sim, encerrar" }));

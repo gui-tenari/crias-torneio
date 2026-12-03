@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../apiTypes";
 import { messageFor } from "../../messages";
 
+export const BUSY_MESSAGE = "Aguarde a ação anterior terminar.";
+
 export type AdminRunner = {
   pin: string;
   busy: boolean;
@@ -26,7 +28,7 @@ export function useAdminRunner(pin: string, onAuthFail: () => void, refresh: () 
 
   const run = useCallback(
     async (fn: (pin: string) => Promise<unknown>, scope?: string) => {
-      if (inFlight.current) return "Aguarde a ação anterior terminar.";
+      if (inFlight.current) return BUSY_MESSAGE;
       inFlight.current = true;
       setBusy(true);
       let message: string | null = null;
